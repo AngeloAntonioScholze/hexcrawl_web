@@ -79,6 +79,7 @@ import {
   type EncounterRoll,
 } from '../encounters/tables'
 import { encountersMet, encountersUpTo, interleave, type LogEntry } from '../encounters/log'
+import { defaultEntityName } from '../entities/naming'
 import { resolveTurn } from '../entities/resolve'
 import type { TokenShape } from '../engine/partyToken'
 import type { ResourceView } from '../engine/resourceMarkers'
@@ -619,7 +620,7 @@ export const useHexMapStore = defineStore('hexMap', () => {
   ): Entity | null => {
     if (!may('addEntity')) return null
     const made = newEntity(
-      name ?? `${kind} ${entities.value.length + 1}`,
+      name ?? defaultEntityName(kind, entities.value),
       entities.value.length,
       kind,
       owner,
