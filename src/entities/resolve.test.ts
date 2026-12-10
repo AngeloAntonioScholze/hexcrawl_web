@@ -36,6 +36,7 @@ const entity = (over: Partial<Entity> = {}): Entity => ({
   darkvision: false,
   hidden: false,
   hostile: false,
+  revealRoute: false,
   ...KIND_DEFAULTS.party,
   ...over,
 })

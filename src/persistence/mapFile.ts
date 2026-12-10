@@ -275,6 +275,7 @@ export const SNAPSHOT_FIELDS: { [K in keyof MapSnapshot]-?: Guard<MapSnapshot[K]
       darkvision: isBoolean,
       hidden: isBoolean,
       hostile: isBoolean,
+      revealRoute: isBoolean,
       // Any name passes: one from a build that shipped other art just shows no picture.
       portrait: (value): value is string | undefined => value === undefined || isString(value),
     }),
@@ -469,7 +470,8 @@ const withDefault = (key: string, value: unknown): unknown => {
     return ADDED_FIELD_DEFAULTS[key as keyof typeof ADDED_FIELD_DEFAULTS]()
   }
   // An entity from before darkvision existed was blind by night like everyone,
-  // and one from before hostility was nobody's foe.
+  // one from before hostility was nobody's foe, and one from before route
+  // reveals kept its route to the DM.
   if (key === 'entities' && Array.isArray(value)) {
     return value.map((one: unknown) =>
       isObject(one)
@@ -477,6 +479,7 @@ const withDefault = (key: string, value: unknown): unknown => {
             ...one,
             ...(one.darkvision === undefined ? { darkvision: false } : {}),
             ...(one.hostile === undefined ? { hostile: false } : {}),
+            ...(one.revealRoute === undefined ? { revealRoute: false } : {}),
           }
         : one,
     )

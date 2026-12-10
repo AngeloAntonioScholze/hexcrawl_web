@@ -697,6 +697,18 @@ export const useHexMapStore = defineStore('hexMap', () => {
     if (entity?.owner === 'dm' && entity.hostile !== hostile) patch(id, { hostile })
   }
 
+  /**
+   * Shows the players a DM npc's route, or keeps it the DM's again. The flag
+   * outlives a hand-over to the players: it means nothing while theirs.
+   */
+  const setEntityRevealRoute = (id: string, on: boolean): void => {
+    if (!may('entitySettings', entityOf(id))) return
+    const entity = entityOf(id)
+    if (entity?.owner === 'dm' && entity.kind === 'npc' && entity.revealRoute !== on) {
+      patch(id, { revealRoute: on })
+    }
+  }
+
   /** Who plays an entity, by the name they were seated under; null for nobody. */
   const playerOf = (id: string): string | null => seatAt(seats.value, id)?.name ?? null
 
@@ -2247,6 +2259,7 @@ export const useHexMapStore = defineStore('hexMap', () => {
     setEntityOwner: history.observe(setEntityOwner),
     setEntityHidden: history.track(setEntityHidden),
     setEntityHostile: history.track(setEntityHostile),
+    setEntityRevealRoute: history.track(setEntityRevealRoute),
     playerOf,
     seatsFor,
     playerViewer,

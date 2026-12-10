@@ -124,6 +124,7 @@ export const HEX_MAP_RULES = {
   setEntityOwner: 'assignEntity',
   setEntityHidden: 'entitySettings',
   setEntityHostile: 'entitySettings',
+  setEntityRevealRoute: 'entitySettings',
   setPace: 'entitySettings',
   setEntitySight: 'entitySettings',
   setDarkvision: 'entitySettings',

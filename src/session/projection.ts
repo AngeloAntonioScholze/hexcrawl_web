@@ -292,11 +292,15 @@ function seenBetween(
 }
 
 /**
- * Whether players may read an entity's queued, pending and waypoint routes.
- * Only their own entities' for now. If DM-owned routes are ever sent, their
- * hexes must also pass mayKnow.
+ * Whether players may read an entity's queued, pending and waypoint routes:
+ * their own entities', and a DM npc's the DM reveals. A DM npc's route hexes
+ * still each pass mayKnow.
  */
-const playersSeeRoutesOf = (entity: Entity): boolean => entity.owner === 'player'
+const playersSeeRoutesOf = (entity: Entity): boolean =>
+  entity.owner === 'player' || (entity.kind === 'npc' && entity.revealRoute)
+
+/** Which routes the DM reveals is the DM's to know: players get every flag off. */
+const asPlayersSeeIt = (one: Entity): Entity => ({ ...one, revealRoute: false })
 
 const tileOf = (field: TerrainField, hex: HexKey): PlayerTile[] => {
   const tile = field.at(parseKey(hex))
@@ -426,12 +430,13 @@ function project(
   const states = shown.map((entity): PlayerState => {
     const state = record.stateAt(entity.id, turn)
     const routed = !routeHidden.has(entity.id)
+    const theyKnow = (hex: HexKey): boolean => mayKnow(entity.id, hex)
     return {
       entityId: entity.id,
       at: state.at && mayKnow(entity.id, state.at) ? state.at : null,
       carry: state.carry,
-      pending: routed ? [...state.pending] : [],
-      waypoints: routed ? [...state.waypoints] : [],
+      pending: routed ? state.pending.filter(theyKnow) : [],
+      waypoints: routed ? state.waypoints.filter(theyKnow) : [],
       // Riding something the players cannot see would name it.
       riding: state.riding && shownIds.has(state.riding) ? state.riding : null,
     }
@@ -446,7 +451,7 @@ function project(
     explored,
     visible: sorted(withoutHidden(inSight, edits.hidden)),
     tiles,
-    entities: shown.map((one) => ({ ...one })),
+    entities: shown.map(asPlayersSeeIt),
     states,
     origins: snapshot.origins
       .filter((one) => isShown(one) && mayKnow(one.entityId, one.hex))
@@ -465,13 +470,20 @@ function project(
       })),
     queue: snapshot.queue
       .filter((row) => isShown(row) && !routeHidden.has(row.entityId))
-      .map(({ entityId, action }) => ({
-        entityId,
-        action:
-          action.kind === 'move'
-            ? { kind: 'move', route: [...action.route], waypoints: [...action.waypoints] }
-            : { kind: action.kind },
-      })),
+      .map(({ entityId, action }) => {
+        const theyKnow = (hex: HexKey): boolean => mayKnow(entityId, hex)
+        return {
+          entityId,
+          action:
+            action.kind === 'move'
+              ? {
+                  kind: 'move',
+                  route: action.route.filter(theyKnow),
+                  waypoints: action.waypoints.filter(theyKnow),
+                }
+              : { kind: action.kind },
+        }
+      }),
     supplies: shown
       .filter((one) => carriesSupplies(one.kind))
       .map((one) => ({ entityId: one.id, ...suppliesAt(ledger, one.id, turn) })),

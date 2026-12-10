@@ -31,6 +31,7 @@ const box = (wrapper: ReturnType<typeof mountFor>, name: string) =>
 
 const HIDDEN = "kept off the players' map"
 const HOSTILE = 'hostile to the players'
+const ROUTE = 'players see its route'
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -38,8 +39,8 @@ beforeEach(() => {
 })
 
 describe('the dm controls', () => {
-  it.each<EntityKind>(['party', 'npc', 'caravan', 'ship'])(
-    'shows the three rows for a %s',
+  it.each<EntityKind>(['party', 'caravan', 'ship'])(
+    'shows the three rows for a %s, and no reveal route',
     (kind) => {
       const { make } = setup()
       const wrapper = mountFor(make(kind, 'dm').id)
@@ -48,8 +49,59 @@ describe('the dm controls', () => {
         'hidden',
         'hostile',
       ])
+      expect(box(wrapper, ROUTE).exists()).toBe(false)
     },
   )
+
+  it('shows reveal route last for an npc', () => {
+    const { make } = setup()
+    const wrapper = mountFor(make('npc', 'dm').id)
+    expect(wrapper.findAll('label.row').map((row) => row.find('span').text())).toEqual([
+      'owner',
+      'hidden',
+      'hostile',
+      'reveal route',
+    ])
+  })
+
+  it('toggles reveal route on a dm npc, with its hint', async () => {
+    const { make, live, store } = setup()
+    const npc = make('npc', 'dm')
+    store.setEntityHidden(npc.id, false)
+    const wrapper = mountFor(npc.id)
+    const hint = () => wrapper.find(`#dm-${npc.id}-route-hint`).text()
+    expect(box(wrapper, ROUTE).attributes('disabled')).toBeUndefined()
+    expect((box(wrapper, ROUTE).element as HTMLInputElement).checked).toBe(false)
+    expect(box(wrapper, ROUTE).attributes('aria-describedby')).toBe(`dm-${npc.id}-route-hint`)
+    expect(hint()).toBe("only you see where it's heading")
+    await box(wrapper, ROUTE).setValue(true)
+    expect(live(npc.id).revealRoute).toBe(true)
+    expect(hint()).toBe("players see where it's heading")
+    await box(wrapper, ROUTE).setValue(false)
+    expect(live(npc.id).revealRoute).toBe(false)
+  })
+
+  it('shows reveal route checked and disabled, with its hint, for a player npc', () => {
+    const { make } = setup()
+    const npc = make('npc', 'player')
+    const wrapper = mountFor(npc.id)
+    expect(box(wrapper, ROUTE).attributes('disabled')).toBeDefined()
+    expect((box(wrapper, ROUTE).element as HTMLInputElement).checked).toBe(true)
+    expect(wrapper.find(`#dm-${npc.id}-route-hint`).text()).toBe(
+      'players always see their own routes',
+    )
+  })
+
+  it('keeps reveal route open on a hidden dm npc, saying nothing reaches players yet', () => {
+    const { make, live } = setup()
+    const npc = make('npc', 'dm')
+    expect(live(npc.id).hidden).toBe(true)
+    const wrapper = mountFor(npc.id)
+    expect(box(wrapper, ROUTE).attributes('disabled')).toBeUndefined()
+    expect(wrapper.find(`#dm-${npc.id}-route-hint`).text()).toBe(
+      "it's hidden, so players see nothing of it yet",
+    )
+  })
 
   it('hands a hidden, hostile dm entity to the players, clearing both', async () => {
     const { make, live, store } = setup()
@@ -234,6 +286,6 @@ describe('the dm controls', () => {
     const two = mountFor(make('npc', 'dm', 'b').id)
     const ids = [...one.findAll('[id]'), ...two.findAll('[id]')].map((el) => el.attributes('id'))
     expect(new Set(ids).size).toBe(ids.length)
-    expect(ids).toHaveLength(4)
+    expect(ids).toHaveLength(6)
   })
 })

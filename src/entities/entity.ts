@@ -27,6 +27,8 @@ export interface Entity {
   hidden: boolean
   /** Marked by the DM as a foe; framed in crimson like the hidden ones. */
   hostile: boolean
+  /** A DM npc whose route the DM shows the players; the flag itself stays the DM's. */
+  revealRoute: boolean
   /** An entity's bust, one of the bundled ones; none until the DM picks one. */
   portrait?: string
 }
@@ -111,5 +113,6 @@ export function newEntity(
     darkvision: false,
     hidden: owner === 'dm',
     hostile: false,
+    revealRoute: false,
   }
 }

@@ -20,6 +20,7 @@ const party: Entity = {
   darkvision: false,
   hidden: false,
   hostile: false,
+  revealRoute: false,
 }
 
 const caravan: Entity = {
@@ -33,6 +34,7 @@ const caravan: Entity = {
   darkvision: true,
   hidden: true,
   hostile: true,
+  revealRoute: true,
   portrait: 'dusk-road',
 }
 
@@ -300,11 +302,12 @@ describe('schema', () => {
   it("makes an entity saved before hostility nobody's foe", () => {
     saveSnapshot(db, snapshot({ entities: [] }))
     db.exec(`
+      ALTER TABLE entity DROP COLUMN reveal_route;
       ALTER TABLE entity DROP COLUMN hostile;
       DROP TABLE journal;
       DROP TABLE seat_secret;
       ALTER TABLE map DROP COLUMN table_id;
-      PRAGMA user_version = ${SCHEMA_VERSION - 3};
+      PRAGMA user_version = ${SCHEMA_VERSION - 4};
       INSERT INTO entity (id, ord, name, kind, owner, color, pace, sight, hidden, darkvision)
       VALUES ('caravan-1', 0, 'the caravan', 'caravan', 'dm', '#6fa8dc', 1, 5, 0, 0)
     `)
@@ -318,10 +321,11 @@ describe('schema', () => {
   it('opens a database saved before the journal with an empty one', () => {
     saveSnapshot(db, snapshot())
     db.exec(`
+      ALTER TABLE entity DROP COLUMN reveal_route;
       DROP TABLE journal;
       DROP TABLE seat_secret;
       ALTER TABLE map DROP COLUMN table_id;
-      PRAGMA user_version = ${SCHEMA_VERSION - 2};
+      PRAGMA user_version = ${SCHEMA_VERSION - 3};
     `)
 
     migrate(db)
@@ -333,9 +337,10 @@ describe('schema', () => {
   it('opens a database saved before seat secrets as a table of its own, its seats kept', () => {
     saveSnapshot(db, snapshot())
     db.exec(`
+      ALTER TABLE entity DROP COLUMN reveal_route;
       DROP TABLE seat_secret;
       ALTER TABLE map DROP COLUMN table_id;
-      PRAGMA user_version = ${SCHEMA_VERSION - 1};
+      PRAGMA user_version = ${SCHEMA_VERSION - 2};
     `)
 
     migrate(db)
@@ -347,6 +352,26 @@ describe('schema', () => {
     expect(loaded.tableId).toMatch(/^[0-9a-f]{32}$/)
     expect(loaded.tableId).not.toBe(snapshot().tableId)
     expect(loadSnapshot(db)!.tableId).toBe(loaded.tableId)
+  })
+
+  it('keeps the route of every npc saved before route reveals to the DM', () => {
+    saveSnapshot(db, snapshot({ entities: [] }))
+    db.exec(`
+      ALTER TABLE entity DROP COLUMN reveal_route;
+      PRAGMA user_version = ${SCHEMA_VERSION - 1};
+      INSERT INTO entity (id, ord, name, kind, owner, color, pace, sight, hidden, darkvision, hostile)
+      VALUES ('npc-1', 0, 'the spy', 'npc', 'dm', '#6fa8dc', 1, 5, 1, 0, 0)
+    `)
+
+    migrate(db)
+
+    expect(schemaVersion(db)).toBe(SCHEMA_VERSION)
+    expect(loadSnapshot(db)!.entities[0].revealRoute).toBe(false)
+  })
+
+  it('round-trips a revealed route', () => {
+    saveSnapshot(db, snapshot())
+    expect(loadSnapshot(db)!.entities.map((one) => one.revealRoute)).toEqual([false, true])
   })
 
   it('leaves an already current database alone', () => {

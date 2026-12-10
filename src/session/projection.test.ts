@@ -35,6 +35,7 @@ const entity = (id: string, kind: Entity['kind'], hidden: boolean): Entity => ({
   darkvision: false,
   hidden,
   hostile: false,
+  revealRoute: false,
 })
 
 const still = { carry: 0, pending: [], waypoints: [], riding: null }
@@ -729,6 +730,79 @@ describe('what a visible DM-owned entity gives away', () => {
       pending: ['2,0'],
       waypoints: ['2,0'],
     })
+  })
+
+  const revealing = (map: MapSnapshot, id: string): MapSnapshot => ({
+    ...map,
+    entities: map.entities.map((one) => (one.id === id ? { ...one, revealRoute: true } : one)),
+  })
+
+  it('sends the route of an npc the DM reveals, and only of that one', () => {
+    const map = revealing(withNpcs(), 'guard')
+    map.states = map.states.map((one) =>
+      one.entityId === 'lurker' ? { ...one, at: '2,0', pending: ['1,1'], waypoints: ['1,1'] } : one,
+    )
+    const view = project(map)
+    expect(view.queue.map((one) => one.entityId)).toEqual(['party', 'guard'])
+    expect(view.queue.find((one) => one.entityId === 'guard')?.action).toEqual({
+      kind: 'move',
+      route: ['3,0'],
+      waypoints: ['3,0'],
+    })
+    expect(view.states.find((one) => one.entityId === 'guard')).toMatchObject({
+      pending: ['3,0'],
+      waypoints: ['3,0'],
+    })
+    expect(view.states.find((one) => one.entityId === 'lurker')).toMatchObject({
+      pending: [],
+      waypoints: [],
+    })
+  })
+
+  it('clips a revealed route to the hexes the players know', () => {
+    const map = revealing(withNpcs(), 'guard')
+    map.fogEdits = [{ hex: '3,1', revealed: false }]
+    map.states = map.states.map((one) =>
+      one.entityId === 'guard'
+        ? { ...one, pending: ['3,0', '3,1', '0,9'], waypoints: ['3,1', '0,9'] }
+        : one,
+    )
+    map.queue = map.queue.map((one) =>
+      one.entityId === 'guard'
+        ? {
+            entityId: 'guard',
+            action: { kind: 'move', route: ['3,0', '3,1', '0,9'], waypoints: ['3,1', '0,9'] },
+          }
+        : one,
+    )
+    const view = project(map)
+    expect(view.explored).toContain('3,0')
+    expect(view.explored).not.toContain('0,9')
+    expect(view.states.find((one) => one.entityId === 'guard')).toMatchObject({
+      pending: ['3,0'],
+      waypoints: [],
+    })
+    expect(view.queue.find((one) => one.entityId === 'guard')?.action).toEqual({
+      kind: 'move',
+      route: ['3,0'],
+      waypoints: [],
+    })
+  })
+
+  it('reveals no route of a DM entity that is not an npc, flag or not', () => {
+    const map = revealing(withNpcs(), 'guard')
+    map.entities = map.entities.map((one) =>
+      one.id === 'guard' ? { ...one, kind: 'caravan' } : one,
+    )
+    const view = project(map)
+    expect(view.queue.map((one) => one.entityId)).toEqual(['party'])
+    expect(view.states.find((one) => one.entityId === 'guard')?.pending).toEqual([])
+  })
+
+  it('keeps which routes the DM reveals from the players', () => {
+    const view = project(revealing(revealing(withNpcs(), 'guard'), 'party'))
+    expect(view.entities.map((one) => one.id)).toContain('guard')
+    expect(view.entities.every((one) => one.revealRoute === false)).toBe(true)
   })
 
   it('sends no origin of it placed in a later turn', () => {
