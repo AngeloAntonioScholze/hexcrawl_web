@@ -135,7 +135,7 @@ const modifierId = (ability: Ability): string => `${uid}-${ability}-modifier`
         <span v-else class="score">{{ abilities[ability] }}</span>
       </span>
       <span :id="modifierId(ability)" class="mod" :aria-hidden="editable ? undefined : 'true'"
-        ><span class="hidden">modifier </span>{{ modifierOf(ability) }}</span
+        ><span class="sr-only">modifier </span>{{ modifierOf(ability) }}</span
       >
     </component>
   </div>
@@ -295,14 +295,5 @@ input.score::-webkit-outer-spin-button {
   font-weight: 600;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
-}
-
-.hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 </style>
