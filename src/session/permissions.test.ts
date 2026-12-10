@@ -26,6 +26,7 @@ const ENTITY_ACTIONS: readonly Action[] = [
   'editInventory',
   'abilities',
   'editCharacter',
+  'entityEdits',
 ]
 
 const DM_ONLY: readonly Action[] = [
@@ -160,6 +161,7 @@ const HEX_MAP_FREE = new Set([
   'positionsAt',
   'recordsOn',
   'adventureLogFor',
+  'entityEditsFor',
   'hexesWalkedFor',
   'sightAt',
   'carrierOf',

@@ -446,6 +446,80 @@ describe('what the players never get', () => {
   })
 })
 
+describe('the hand edits to an entity', () => {
+  const edit = (target: string, key: string, field: string, old: string, next: string) => ({
+    id: `edit-${key}-${field}`,
+    who: { role: 'dm' as const },
+    cause: 'action' as const,
+    turn: 0,
+    at: 1700000000000,
+    changes: [{ target, key, field, old, new: next }],
+  })
+
+  const edited = (): MapSnapshot => {
+    const map = snapshot()
+    return {
+      ...map,
+      entities: [...map.entities, { ...entity('guard', 'npc', false), owner: 'dm' }],
+      journal: [
+        edit('entities', 'party', 'name', 'party', 'heroes'),
+        edit('entities', 'spy', 'name', 'spy', 'rogue'),
+        edit('entities', 'guard', 'name', 'guard', 'captain'),
+        {
+          ...edit('characters', 'party', 'x', '', ''),
+          changes: [
+            {
+              target: 'characters',
+              key: 'party',
+              old: null,
+              new: { purse: 12, level: 3 },
+            },
+          ],
+        },
+        edit('notes', '0,0', 'x', 'a', 'b'),
+      ],
+    }
+  }
+
+  it("sends a player-owned shown entity's edits", () => {
+    expect(project(edited()).entityEdits.map((one) => [one.entityId, one.field])).toEqual([
+      ['party', 'name'],
+      ['party', 'purse'],
+      ['party', 'level'],
+    ])
+  })
+
+  it("sends nothing of a DM-owned entity's, shown or hidden", () => {
+    const text = JSON.stringify(project(edited()).entityEdits)
+    expect(text).not.toContain('captain')
+    expect(text).not.toContain('rogue')
+  })
+
+  it("sends nothing of a hidden player-owned entity's, and leaves its id out", () => {
+    const map = edited()
+    const view = project({
+      ...map,
+      entities: map.entities.map((one) => (one.id === 'spy' ? { ...one, owner: 'player' } : one)),
+    })
+    expect(view.entityEdits.some((one) => one.entityId === 'spy')).toBe(false)
+    expect(JSON.stringify(view)).not.toContain('rogue')
+  })
+
+  it('names who edited by role alone', () => {
+    const map = edited()
+    const view = project({
+      ...map,
+      journal: [{ ...map.journal[0], who: { role: 'player', plays: ['party', 'spy'] } }],
+    })
+    expect(view.entityEdits).toEqual([expect.objectContaining({ by: 'player' })])
+    expect(JSON.stringify(view)).not.toContain('plays')
+  })
+
+  it('is empty for a map with an empty journal', () => {
+    expect(project({ ...snapshot(), journal: [] }).entityEdits).toEqual([])
+  })
+})
+
 describe('what the players do get', () => {
   it('has the clock and the world size', () => {
     const view = project()

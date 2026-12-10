@@ -12,12 +12,16 @@ import {
   SNAPSHOT_FIELDS,
   type Guard,
 } from '../persistence/mapFile'
+import type { EditKind, EditValue, EntityEdit } from '../encounters/entityEdits'
 import { RESOURCE_TYPES, type ResourceType } from '../terrain/resources'
 import { TERRAIN_IDS, type TerrainId } from '../terrain/terrain'
 import { PHASES, type Clock, type Phase } from '../time/clock'
 import type { PlayerProjection, PlayerState, PlayerSupplies, PlayerTile } from './projection'
 
 const isHexes = listOf(isHex)
+
+const isEditValue: Guard<EditValue> = (value): value is EditValue =>
+  value === null || typeof value === 'string' || typeof value === 'boolean' || isNumber(value)
 
 // The map file's guards check lists as readonly ones.
 type Checked<T> = T extends (infer Row)[] ? readonly Row[] : T
@@ -89,6 +93,21 @@ export const PROJECTION_FIELDS: {
   roads: SNAPSHOT_FIELDS.roads,
   rivers: SNAPSHOT_FIELDS.rivers,
   characters: SNAPSHOT_FIELDS.characters,
+  entityEdits: listOf(
+    shape<EntityEdit>({
+      id: isString,
+      entityId: isString,
+      by: oneOf<EntityEdit['by']>('dm', 'player'),
+      cause: oneOf<EntityEdit['cause']>('action', 'undo', 'redo'),
+      turn: isTurn,
+      at: isNumber,
+      kind: oneOf<EditKind>('field', 'ability', 'purse', 'level', 'item'),
+      field: isString,
+      item: (value): value is string | undefined => value === undefined || isString(value),
+      old: isEditValue,
+      new: isEditValue,
+    }),
+  ),
 }
 
 export const PROJECTION_KEYS = Object.keys(PROJECTION_FIELDS) as (keyof PlayerProjection)[]

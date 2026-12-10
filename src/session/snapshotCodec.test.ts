@@ -22,6 +22,24 @@ describe('the state on the wire', () => {
     expect(decodeState(encodeState(view))).toEqual(view)
   })
 
+  it('carries the hand edits to a player-owned entity, and gets them back', () => {
+    const store = crawlStore()
+    store.setPurse(store.entities[0].id, 40)
+    store.renameEntity(store.entities[0].id, 'heroes')
+    const view = projectForPlayers(store.snapshot, store.field)
+
+    expect(view.entityEdits.map((one) => one.field)).toEqual(
+      expect.arrayContaining(['purse', 'name']),
+    )
+    expect(decodeState(encodeState(view))).toEqual(view)
+  })
+
+  it('is turned away with an edit row that is malformed', () => {
+    expect(
+      decodeState(tampered((view) => (view.entityEdits = [{ id: 'x', entityId: 'y' }]))),
+    ).toBeNull()
+  })
+
   it('carries a crawl with something in every list it is tested on', () => {
     const view = projected()
     for (const key of ['explored', 'tiles', 'entities', 'states', 'record', 'items'] as const) {

@@ -6,6 +6,7 @@ import { idleState, sightAt, type Entity, type EntityState } from '../entities/e
 import type { Item } from '../entities/inventory'
 import type { Merchant } from '../entities/merchant'
 import { carriesSupplies, suppliesAt, type Supplies, type SupplyEntry } from '../entities/supplies'
+import { entityEdits, type EntityEdit } from '../encounters/entityEdits'
 import { encountersUpTo } from '../encounters/log'
 import { visiblePois } from '../engine/poiMarkers'
 import { resourceMarks, type ResourceView } from '../engine/resourceMarkers'
@@ -89,6 +90,11 @@ export interface PlayerProjection {
   rivers: RoadEdge[]
   /** The purse and level of every visible party and npc, the defaults spelled out. */
   characters: SavedCharacter[]
+  /**
+   * The hand edits made to the player-owned entities shown, oldest first. DM-owned
+   * entities' are never sent: the DM's edits to a monster are the DM's business.
+   */
+  entityEdits: EntityEdit[]
 }
 
 // Parsed once per hex rather than once per comparison: an explored set of a
@@ -298,6 +304,12 @@ function seenBetween(
  */
 const playersSeeRoutesOf = (entity: Entity): boolean => entity.owner === 'player'
 
+/** The edits to the shown entities players own; none for any other, whoever made them. */
+const playerEntityEdits = (snapshot: MapSnapshot, shown: readonly Entity[]): EntityEdit[] => {
+  const owned = new Set(shown.filter((one) => one.owner === 'player').map((one) => one.id))
+  return entityEdits(snapshot.journal, snapshot.items).filter((one) => owned.has(one.entityId))
+}
+
 const tileOf = (field: TerrainField, hex: HexKey): PlayerTile[] => {
   const tile = field.at(parseKey(hex))
   return tile
@@ -491,5 +503,6 @@ function project(
     characters: shown
       .filter((one) => hasCharacter(one.kind))
       .map((one) => ({ entityId: one.id, ...characterIn(sheet, one.id) })),
+    entityEdits: playerEntityEdits(snapshot, shown),
   }
 }

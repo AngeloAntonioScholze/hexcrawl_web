@@ -19,6 +19,7 @@ export type Action =
   | 'transferItem'
   | 'abilities'
   | 'editCharacter'
+  | 'entityEdits'
   | 'addEntity'
   | 'removeEntity'
   | 'assignEntity'
@@ -80,6 +81,8 @@ const PLAYER_RULES: Partial<Record<Action, (viewer: Viewer, target?: Target) => 
   transferItem: mayTransfer,
   abilities: ownsTarget,
   editCharacter: ownsTarget,
+  // Reading an entity's edit log: a read, so no store function is behind it.
+  entityEdits: ownsTarget,
 }
 
 /**

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { usePlayerView } from '../composables/usePlayerView'
 import { useSubPanels } from '../composables/useSubPanels'
+import { describeEdit, withEdits } from '../encounters/entityEditText'
+import type { EntityEdit } from '../encounters/entityEdits'
 import type { Entity } from '../entities/entity'
 import { carriesInventory } from '../entities/inventory'
 import { MAX_SIGHT, MIN_SIGHT, PACE_LIMITS, useHexMapStore } from '../stores/hexMap'
@@ -22,6 +25,7 @@ const props = defineProps<{
 
 const store = useHexMapStore()
 const panels = useSubPanels()
+const player = usePlayerView()
 
 // The open entity, not the selection: a rider picked from here is selected
 // while its carrier stays open, so nothing below reads store.selectedId.
@@ -72,18 +76,42 @@ const riderOpen = (riderId: string): boolean => {
 }
 
 /** A long crawl would otherwise hang hundreds of rows off the panel. */
-const TURNS_SHOWN = 40
+const ENTRIES_SHOWN = 60
 
-const adventureLog = computed(() => store.adventureLogFor(id.value))
+// The DM reads the journal; the owner in the players' view reads what the room
+// sent, less the turns the crawl was wound back from. Anyone else sees none.
+const edits = computed<readonly EntityEdit[]>(() => {
+  if (!store.may('entityEdits', props.entity)) return []
+  if (store.dmView) return store.entityEditsFor(id.value)
+  const turn = player.projection.value.turn
+  return player.entityEditsFor(id.value).filter((one) => one.turn <= turn)
+})
+
+const adventureLog = computed(() => withEdits(store.adventureLogFor(id.value), edits.value))
 const hexesWalked = computed(() => store.hexesWalkedFor(id.value))
 
 // Newest first: the last turn is the one anybody is looking for.
-const recentTurns = computed(() => {
-  const from = Math.max(0, adventureLog.value.length - TURNS_SHOWN)
+const recentEntries = computed(() => {
+  const from = Math.max(0, adventureLog.value.length - ENTRIES_SHOWN)
   return adventureLog.value.slice(from).reverse()
 })
 
-const olderTurns = computed(() => Math.max(0, adventureLog.value.length - TURNS_SHOWN))
+const olderEntries = computed(() => Math.max(0, adventureLog.value.length - ENTRIES_SHOWN))
+
+const whoEdited = (edit: EntityEdit): string => {
+  if (edit.by === 'dm') return 'dm'
+  if (!store.dmView) return 'you'
+  return store.playerOf(edit.entityId) ?? 'player'
+}
+
+const described = (edit: EntityEdit) => describeEdit(edit, whoEdited(edit))
+
+const keyOf = (entry: (typeof recentEntries.value)[number]): string =>
+  entry.kind === 'turn'
+    ? `turn:${entry.row.turn}`
+    : entry.kind === 'edit'
+      ? `edit:${entry.edit.id}`
+      : entry.encounter.id
 </script>
 
 <template>
@@ -209,13 +237,33 @@ const olderTurns = computed(() => Math.max(0, adventureLog.value.length - TURNS_
           <span class="value">{{ hexesWalked }}</span>
         </div>
 
-        <ol class="journey">
-          <li
-            v-for="entry in recentTurns"
-            :key="entry.kind === 'turn' ? `turn:${entry.row.turn}` : entry.encounter.id"
-          >
+        <ol class="journey" tabindex="0" aria-label="adventure log, newest first">
+          <li v-for="entry in recentEntries" :key="keyOf(entry)">
+            <div
+              v-if="entry.kind === 'edit'"
+              class="edit"
+              :class="{ ahead: store.dmView && entry.edit.turn > store.turn }"
+              :title="described(entry.edit).sentence"
+            >
+              <span class="dim" aria-hidden="true">✎</span>
+              <span class="what" aria-hidden="true">
+                <span v-if="described(entry.edit).prefix" class="dim">{{
+                  described(entry.edit).prefix
+                }}</span>
+                {{ described(entry.edit).text }}
+                <template v-if="described(entry.edit).pips">
+                  <span class="swatch" :style="{ background: described(entry.edit).pips![0] }" />
+                  →
+                  <span class="swatch" :style="{ background: described(entry.edit).pips![1] }" />
+                </template>
+              </span>
+              <span class="dim by" aria-hidden="true"
+                >{{ whoEdited(entry.edit) }} · t{{ entry.edit.turn }}</span
+              >
+              <span class="sr-only">{{ described(entry.edit).sentence }}</span>
+            </div>
             <button
-              v-if="entry.kind === 'turn'"
+              v-else-if="entry.kind === 'turn'"
               type="button"
               :class="{ here: entry.row.turn === store.turn - 1, ahead: !entry.row.spent }"
               :disabled="!store.may('clock')"
@@ -255,7 +303,7 @@ const olderTurns = computed(() => Math.max(0, adventureLog.value.length - TURNS_
             </button>
           </li>
         </ol>
-        <p v-if="olderTurns" class="dim">and {{ olderTurns }} earlier</p>
+        <p v-if="olderEntries" class="dim">and {{ olderEntries }} earlier</p>
 
         <button
           v-if="store.may('clearHistory')"
@@ -401,9 +449,10 @@ p {
 }
 
 .riders button:focus-visible,
+.journey:focus-visible,
 .journey button:focus-visible,
 .plain:focus-visible {
-  outline: 2px solid #7aa2c8;
+  outline: 2px solid var(--accent, #7aa2c8);
   outline-offset: -2px;
 }
 
@@ -432,6 +481,46 @@ p {
 .journey li button.met {
   grid-template-columns: 1.75rem 1fr auto;
   font-style: italic;
+}
+
+.journey li .edit {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+  gap: 0.4rem;
+  padding: 0.1rem 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.journey .edit > :first-child {
+  text-align: center;
+}
+
+.journey .edit .what {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.journey .edit .by {
+  max-width: 7rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.journey .edit.ahead .what {
+  color: var(--ink-dim);
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--line-strong, #666e7d);
+  vertical-align: -0.05rem;
 }
 
 .journey .encounter {
