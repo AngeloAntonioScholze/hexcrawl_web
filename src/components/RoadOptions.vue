@@ -5,7 +5,7 @@ import { useHexMapStore } from '../stores/hexMap'
 const store = useHexMapStore()
 
 const onKey = (event: KeyboardEvent): void => {
-  if (event.key === 'Escape' && store.roadTail) store.finishRoad()
+  if (event.key === 'Escape' && !event.defaultPrevented && store.roadTail) store.finishRoad()
 }
 
 onMounted(() => window.addEventListener('keydown', onKey))
