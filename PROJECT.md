@@ -11,7 +11,7 @@ TypeScript (strict), Vue 3, Pinia, Vue Router, Babylon.js (thin instances), SQLi
 ## Commands
 - `bun install`, then `bun dev` (http://localhost:5173)
 - `bun run build`, then `bun preview`
-- Benchmarks: `bun bench`, `bun bench:pick`, `bun bench:resources`, `bun bench:window`
+- Benchmarks: `bun bench`, `bun bench:pick`, `bun bench:resources`, `bun bench:window`, `bun bench:journal`
 
 ## Gates
 Run from `hexcrawl_web/`. Run lint and tests in parallel, then the build.

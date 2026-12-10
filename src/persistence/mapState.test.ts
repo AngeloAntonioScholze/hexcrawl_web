@@ -631,15 +631,29 @@ describe('map state', () => {
     expect(loadSnapshot(db)!.journal).toEqual(saved.journal)
   })
 
-  it('writes only the journal rows past the last save, keeping the earlier ones', () => {
+  it('writes only the journal tail it is sent, keeping the rows before it', () => {
     saveSnapshot(db, snapshot({ journal: [entry('a'), entry('b')] }))
     db.exec("UPDATE journal SET cause = 'redo' WHERE id = 'a'")
 
-    saveSnapshot(db, snapshot({ journal: [entry('a'), entry('c'), entry('d')] }))
+    saveSnapshot(db, snapshot(), { from: 1, entries: [entry('c'), entry('d')] })
 
     const loaded = loadSnapshot(db)!.journal
     expect(loaded.map((one) => one.id)).toEqual(['a', 'c', 'd'])
     expect(loaded[0].cause).toBe('redo')
+  })
+
+  it('drops the last journal row when the tail is empty', () => {
+    saveSnapshot(db, snapshot({ journal: [entry('a'), entry('b')] }))
+    saveSnapshot(db, snapshot(), { from: 1, entries: [] })
+    expect(loadSnapshot(db)!.journal.map((one) => one.id)).toEqual(['a'])
+  })
+
+  it('refuses a tail that starts past the end of the saved journal', () => {
+    saveSnapshot(db, snapshot({ journal: [entry('a')] }))
+    expect(() => saveSnapshot(db, snapshot(), { from: 3, entries: [entry('z')] })).toThrow(
+      /shorter/,
+    )
+    expect(loadSnapshot(db)!.journal.map((one) => one.id)).toEqual(['a'])
   })
 
   it('lets the journal be emptied', () => {

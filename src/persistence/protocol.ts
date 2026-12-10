@@ -1,9 +1,9 @@
 import type { MapEntry } from './mapIndex'
-import type { MapSnapshot } from './mapState'
+import type { JournalTail, MapBody, MapSnapshot } from './mapState'
 
 export type MapCommand =
   | { type: 'start' }
-  | { type: 'save'; snapshot: MapSnapshot }
+  | { type: 'save'; snapshot: MapBody; journal: JournalTail }
   | { type: 'open'; mapId: string }
   | { type: 'create'; name: string; snapshot: MapSnapshot | null }
   | { type: 'rename'; mapId: string; name: string }
