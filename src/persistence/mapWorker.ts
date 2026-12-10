@@ -80,7 +80,7 @@ async function handle(command: MapCommand): Promise<MapResult> {
     }
     case 'save':
       if (!current) throw new Error('no map is open')
-      saveSnapshot(current.db, command.snapshot)
+      saveSnapshot(current.db, command.snapshot, command.journal)
       touchMap(index, current.id, Date.now())
       return null
     case 'rename':
