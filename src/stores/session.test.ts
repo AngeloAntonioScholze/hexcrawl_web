@@ -1325,6 +1325,36 @@ describe('the map over the wire', () => {
       expect(text).not.toContain(secret)
   })
 
+  it('journals a guest joining on the host as the DM seating them', async () => {
+    const { map, connect } = await room()
+    const before = map.journal.length
+    await connect()
+
+    const added = map.journal.slice(before)
+    expect(added).toHaveLength(1)
+    expect(added[0].who).toEqual({ role: 'dm' })
+    expect(added[0].changes.some((change) => change.target === 'seats')).toBe(true)
+  })
+
+  it('keeps the journal off the wire and out of the guest map', async () => {
+    const { map, player, deliver, connect, asGuest, sinceNow } = await room()
+    const everything = sinceNow()
+    await connect()
+    expect(everything().map((one) => one.type)).toContain('state')
+
+    const journaled = map.journal.length
+    map.addItem(map.entities.find((one) => one.kind === 'caravan')!.id, { name: 'rope' })
+    await deliver()
+    expect(everything().map((one) => one.type)).toContain('patch')
+    expect(map.journal.length).toBeGreaterThan(journaled)
+
+    expect(JSON.stringify(everything())).not.toContain('journal')
+    expect(player.remote).not.toBeNull()
+    expect('journal' in player.remote!).toBe(false)
+    // The guest map store is never fed the projection, so this cannot fail on its own: player.remote and the wire check above are the real guards.
+    asGuest(() => expect(useHexMapStore().journal).toEqual([]))
+  })
+
   it('sends nothing more to a kicked player', async () => {
     const { map, dm, player, deliver, connect, sinceNow } = await room()
     await connect()
