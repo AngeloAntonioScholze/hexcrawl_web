@@ -123,6 +123,15 @@ export interface MapSnapshot {
   journal: readonly JournalEntry[]
 }
 
+/** A map without its journal: the part of a save that is always sent whole. */
+export type MapBody = Omit<MapSnapshot, 'journal'>
+
+/** The journal entries from index `from` on; the worker keeps the rows before it. */
+export interface JournalTail {
+  from: number
+  entries: readonly JournalEntry[]
+}
+
 const SAVE_MAP = `
   INSERT OR REPLACE INTO map
     (id, seed, scale, sea_level, relief, world_radius, fog, show_sight,
@@ -146,9 +155,14 @@ const hexOrNull = (value: unknown): HexKey | null =>
 /**
  * Written wholesale rather than diffed. A rewind can cut the record back, so a
  * save that only ever appended would hand a crawl back a future it had turned
- * away from on the next reload.
+ * away from on the next reload. The journal is the exception: it comes as the
+ * entries from index `from` on, and a save without one writes it whole.
  */
-export function saveSnapshot(db: Database, snapshot: MapSnapshot): void {
+export function saveSnapshot(
+  db: Database,
+  snapshot: MapBody & Partial<Pick<MapSnapshot, 'journal'>>,
+  journal: JournalTail = { from: 0, entries: snapshot.journal ?? [] },
+): void {
   db.transaction(() => {
     db.exec({
       sql: SAVE_MAP,
@@ -492,17 +506,18 @@ export function saveSnapshot(db: Database, snapshot: MapSnapshot): void {
       character.finalize()
     }
 
-    // The journal only grows, bar its last entry being replaced, so the rows up
-    // to the first one that differs are left alone rather than written again.
-    const written = db.selectValues('SELECT id FROM journal ORDER BY ord')
-    let kept = 0
-    while (kept < written.length && written[kept] === snapshot.journal[kept]?.id) kept += 1
+    // The journal only grows, bar its last entry being replaced, so the caller
+    // sends just the tail: the rows before `from` stay and the rest is rewritten.
+    const kept = journal.from
+    if (Number(db.selectValue('SELECT COUNT(*) FROM journal')) < kept) {
+      throw new Error('the saved journal is shorter than the save expects')
+    }
     db.exec({ sql: 'DELETE FROM journal WHERE ord >= ?', bind: [kept] })
     const entry = db.prepare(
       'INSERT INTO journal (ord, id, role, plays, cause, turn, at, changes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     )
     try {
-      snapshot.journal.slice(kept).forEach((one, index) => {
+      journal.entries.forEach((one, index) => {
         entry
           .bind([
             kept + index,
