@@ -191,6 +191,15 @@ const snapshot = (): MapSnapshot => ({
         { target: 'frames', at: 1, old: [{ records: [], states: {} }], new: 0 },
       ],
     },
+    {
+      id: 'j3',
+      who: { role: 'dm' },
+      cause: 'rewind',
+      rewindTo: 'j1',
+      turn: 1,
+      at: 1700000002000,
+      changes: [{ target: 'entities', key: 'party-1', field: 'name', old: 'b', new: 'a' }],
+    },
   ],
 })
 
@@ -394,6 +403,7 @@ describe('parseMapFile', () => {
     ['a journal entry with no id', (map) => delete map.journal[0].id, 'journal'],
     ['a journal entry by nobody', (map) => (map.journal[0].who = { role: 'ghost' }), 'journal'],
     ['an unknown journal cause', (map) => (map.journal[0].cause = 'magic'), 'journal'],
+    ['a rewind to a number', (map) => (map.journal[2].rewindTo = 7), 'journal'],
     [
       'a journal change with no target',
       (map) => delete map.journal[1].changes[0].target,
@@ -451,6 +461,14 @@ describe('parseMapFile', () => {
   ])('opens a file from before %s existed with the default', (field, fallback) => {
     const result = parseMapFile(tampered((file) => delete file.map[field]))
     expect(result).toEqual({ ok: true, snapshot: { ...opened(), [field]: fallback } })
+  })
+
+  it('opens a rewind to the very start', () => {
+    const result = parseMapFile(tampered((file) => (file.map.journal[2].rewindTo = null)))
+    expect(result.ok && result.snapshot.journal[2]).toMatchObject({
+      cause: 'rewind',
+      rewindTo: null,
+    })
   })
 
   it('opens a file from before table ids as a table of its own', () => {

@@ -400,7 +400,8 @@ export const SNAPSHOT_FIELDS: { [K in keyof MapSnapshot]-?: Guard<MapSnapshot[K]
     shape<JournalEntry>({
       id: isString,
       who: isViewer,
-      cause: oneOf<StepCause>('action', 'undo', 'redo'),
+      cause: oneOf<StepCause>('action', 'undo', 'redo', 'rewind'),
+      rewindTo: optional(nullable(isString)),
       turn: isTurn,
       at: isNumber,
       changes: listOf(isJournalChange),

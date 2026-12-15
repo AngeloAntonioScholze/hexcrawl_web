@@ -48,6 +48,7 @@ const DM_ONLY: readonly Action[] = [
   'maps',
   'clearHistory',
   'undo',
+  'rewind',
 ]
 
 describe('entity actions', () => {
