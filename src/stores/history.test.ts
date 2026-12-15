@@ -236,6 +236,26 @@ describe('history steps', () => {
     ])
   })
 
+  it('tells the cause an action was tracked with, and undoes it like any step', () => {
+    const { count, history } = setup()
+    const rewind = history.track(
+      (to: number) => {
+        count.value = to
+      },
+      undefined,
+      'rewind',
+    )
+    const steps = listen(history)
+    rewind(5)
+    history.undo()
+
+    expect(steps.map(({ cause, after, merged }) => ({ cause, after, merged }))).toEqual([
+      { cause: 'rewind', after: { count: 5 }, merged: false },
+      { cause: 'undo', after: { count: 0 }, merged: false },
+    ])
+    expect(count.value).toBe(0)
+  })
+
   it('tells a stroke once when it ends', () => {
     const { history, bump } = setup()
     const steps = listen(history)

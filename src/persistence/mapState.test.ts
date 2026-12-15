@@ -53,6 +53,16 @@ const entry = (id: string, who: Viewer = { role: 'dm' }): JournalEntry => ({
   ],
 })
 
+const rewind = (id: string, rewindTo: string | null): JournalEntry => ({
+  id,
+  who: { role: 'dm' },
+  cause: 'rewind',
+  rewindTo,
+  turn: 2,
+  at: 1700000000500,
+  changes: [{ target: 'notes', key: '0,0', old: 'j2', new: 'j1' }],
+})
+
 const snapshot = (patch: Partial<MapSnapshot> = {}): MapSnapshot => ({
   tableId: 'a1b2c3d4e5f60718293a4b5c6d7e8f90',
   terrain: { seed: 4242, scale: 65, seaLevel: -0.15, relief: 9.5, style: 'pangaea' },
@@ -220,7 +230,12 @@ const snapshot = (patch: Partial<MapSnapshot> = {}): MapSnapshot => ({
     { name: 'Mira', secret: 'fedcba9876543210fedcba9876543210' },
   ],
   characters: [{ entityId: 'party-1', purse: 45, level: 2 }],
-  journal: [entry('j1', { role: 'dm' }), entry('j2', { role: 'player', plays: ['party-1'] })],
+  journal: [
+    entry('j1', { role: 'dm' }),
+    entry('j2', { role: 'player', plays: ['party-1'] }),
+    rewind('j3', 'j1'),
+    rewind('j4', null),
+  ],
   ...patch,
 })
 
@@ -304,7 +319,7 @@ describe('schema', () => {
       DROP TABLE journal;
       DROP TABLE seat_secret;
       ALTER TABLE map DROP COLUMN table_id;
-      PRAGMA user_version = ${SCHEMA_VERSION - 3};
+      PRAGMA user_version = ${SCHEMA_VERSION - 4};
       INSERT INTO entity (id, ord, name, kind, owner, color, pace, sight, hidden, darkvision)
       VALUES ('caravan-1', 0, 'the caravan', 'caravan', 'dm', '#6fa8dc', 1, 5, 0, 0)
     `)
@@ -321,7 +336,7 @@ describe('schema', () => {
       DROP TABLE journal;
       DROP TABLE seat_secret;
       ALTER TABLE map DROP COLUMN table_id;
-      PRAGMA user_version = ${SCHEMA_VERSION - 2};
+      PRAGMA user_version = ${SCHEMA_VERSION - 3};
     `)
 
     migrate(db)
@@ -335,7 +350,8 @@ describe('schema', () => {
     db.exec(`
       DROP TABLE seat_secret;
       ALTER TABLE map DROP COLUMN table_id;
-      PRAGMA user_version = ${SCHEMA_VERSION - 1};
+      ALTER TABLE journal DROP COLUMN rewind_to;
+      PRAGMA user_version = ${SCHEMA_VERSION - 2};
     `)
 
     migrate(db)
@@ -347,6 +363,22 @@ describe('schema', () => {
     expect(loaded.tableId).toMatch(/^[0-9a-f]{32}$/)
     expect(loaded.tableId).not.toBe(snapshot().tableId)
     expect(loadSnapshot(db)!.tableId).toBe(loaded.tableId)
+  })
+
+  it('opens a journal saved before rewinds with its entries as they were', () => {
+    const saved = [entry('a'), entry('b', { role: 'player', plays: ['party-1'] })]
+    saveSnapshot(db, snapshot({ journal: saved }))
+    db.exec(`
+      ALTER TABLE journal DROP COLUMN rewind_to;
+      PRAGMA user_version = ${SCHEMA_VERSION - 1};
+    `)
+
+    migrate(db)
+
+    expect(schemaVersion(db)).toBe(SCHEMA_VERSION)
+    const loaded = loadSnapshot(db)!.journal
+    expect(loaded).toEqual(saved)
+    expect(loaded.some((one) => 'rewindTo' in one)).toBe(false)
   })
 
   it('leaves an already current database alone', () => {
@@ -629,6 +661,22 @@ describe('map state', () => {
     saveSnapshot(db, saved)
 
     expect(loadSnapshot(db)!.journal).toEqual(saved.journal)
+  })
+
+  it('round-trips where each rewind went back to, the very start as null', () => {
+    saveSnapshot(db, snapshot())
+
+    const loaded = loadSnapshot(db)!.journal
+    expect(loaded.map((one) => one.rewindTo)).toEqual([undefined, undefined, 'j1', null])
+    expect('rewindTo' in loaded[0]).toBe(false)
+  })
+
+  it('appends a rewind through the journal tail', () => {
+    saveSnapshot(db, snapshot({ journal: [entry('a'), entry('b')] }))
+
+    saveSnapshot(db, snapshot(), { from: 1, entries: [entry('b'), rewind('c', 'a')] })
+
+    expect(loadSnapshot(db)!.journal).toEqual([entry('a'), entry('b'), rewind('c', 'a')])
   })
 
   it('writes only the journal tail it is sent, keeping the rows before it', () => {

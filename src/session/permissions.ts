@@ -38,6 +38,7 @@ export type Action =
   | 'maps'
   | 'clearHistory'
   | 'undo'
+  | 'rewind'
 
 export type EntityRef = Pick<Entity, 'id' | 'owner' | 'hidden'>
 
@@ -182,6 +183,8 @@ export const HEX_MAP_RULES = {
   // the DM's edit.
   undo: 'undo',
   redo: 'undo',
+  // Putting the whole map back to an earlier point is the DM's, like undo.
+  rewindTo: 'rewind',
 } as const satisfies Record<string, Action>
 
 /** The same for the map library store; exporting a map is the 'maps' rule too. */

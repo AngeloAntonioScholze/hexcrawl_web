@@ -1463,3 +1463,127 @@ describe('usage stats', () => {
     }
   })
 })
+
+describe('a rewind over the wire', () => {
+  const HOST = 'hexcrawl-abcdef'
+  const GUEST = 'guest-1'
+  const syncs = new Set(['state', 'patch', 'resync'])
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    return () => vi.useRealTimers()
+  })
+
+  /** The same room as 'the map over the wire': a hosting DM, one guest, a JSON line between. */
+  const room = async () => {
+    const map = crawlStore()
+    const hostPinia = getActivePinia()!
+    const dm = useSessionStore()
+    await dm.host('Mara')
+    const toHost = opened.handlers!
+
+    const guestPinia: Pinia = createPinia()
+    setActivePinia(guestPinia)
+    const player = useSessionStore()
+    await player.join('Tobin', 'abcdef')
+    const toGuest = opened.handlers!
+
+    const toPlayer: SessionMessage[] = []
+
+    const deliver = async (): Promise<void> => {
+      for (let round = 0; round < 50; round++) {
+        setActivePinia(hostPinia)
+        await vi.advanceTimersByTimeAsync(200)
+        const batch = opened.sent.splice(0)
+        if (batch.length === 0) return
+        for (const { message, to } of batch) {
+          const wire = parseEnvelope(JSON.parse(JSON.stringify(wrap(message))))
+          expect(wire).not.toBeNull()
+          if (to === GUEST) {
+            toPlayer.push(wire!)
+            setActivePinia(guestPinia)
+            toGuest.message?.(wire!, HOST)
+          } else {
+            setActivePinia(hostPinia)
+            toHost.message?.(wire!, GUEST)
+          }
+        }
+      }
+      throw new Error('the line never went quiet')
+    }
+
+    const connect = async (): Promise<void> => {
+      setActivePinia(hostPinia)
+      toHost.peer?.(GUEST, true)
+      setActivePinia(guestPinia)
+      toGuest.peer?.(HOST, true)
+      toGuest.status?.('open')
+      await deliver()
+      setActivePinia(hostPinia)
+    }
+
+    const dmView = () => projectForPlayers(map.snapshot, map.field)
+    const sinceNow = (): (() => SessionMessage[]) => {
+      const from = toPlayer.length
+      return () => toPlayer.slice(from).filter((one) => syncs.has(one.type))
+    }
+
+    const asGuest = (act: () => void): void => {
+      setActivePinia(guestPinia)
+      act()
+      setActivePinia(hostPinia)
+    }
+
+    return { map, player, asGuest, deliver, connect, dmView, sinceNow }
+  }
+
+  const caravanOf = (map: ReturnType<typeof useHexMapStore>): string =>
+    map.entities.find((one) => one.kind === 'caravan')!.id
+
+  it("sends the guest the DM's rewound map and none of the journal", async () => {
+    const { map, player, asGuest, deliver, connect, dmView, sinceNow } = await room()
+    await connect()
+    map.addItem(caravanOf(map), { name: 'rope' })
+    await deliver()
+    const rope = map.journal.at(-1)!.id
+    const atRope = dmView()
+    map.addItem(caravanOf(map), { name: 'lamp' })
+    await deliver()
+    expect(player.remote?.items.map((one) => one.name)).toContain('lamp')
+
+    const rewinding = sinceNow()
+    map.rewindTo(rope)
+    await deliver()
+
+    expect(map.journal.at(-1)).toMatchObject({ cause: 'rewind', rewindTo: rope })
+    expect(rewinding().map((one) => one.type)).toEqual(['patch'])
+    expect(player.remote).toEqual(dmView())
+    expect(player.remote).toEqual(atRope)
+    expect(player.remote?.items.map((one) => one.name)).not.toContain('lamp')
+    const wire = JSON.stringify(rewinding())
+    for (const secret of ['journal', 'rewind', rope]) expect(wire).not.toContain(secret)
+    expect('journal' in player.remote!).toBe(false)
+    asGuest(() => expect(useHexMapStore().journal).toEqual([]))
+  })
+
+  it("refuses a rewind made as the guest's seat, sending nothing", async () => {
+    const { map, player, deliver, connect, sinceNow } = await room()
+    await connect()
+    map.addItem(caravanOf(map), { name: 'rope' })
+    await deliver()
+    const rope = map.journal.at(-1)!.id
+    map.addItem(caravanOf(map), { name: 'lamp' })
+    await deliver()
+    const journaled = map.journal.length
+    const before = player.remote
+
+    const after = sinceNow()
+    map.actAs({ role: 'player', plays: map.seatsFor('Tobin') }, () => map.rewindTo(rope))
+    await deliver()
+
+    expect(map.journal).toHaveLength(journaled)
+    expect(map.items.map((one) => one.name)).toContain('lamp')
+    expect(after()).toEqual([])
+    expect(player.remote).toEqual(before)
+  })
+})

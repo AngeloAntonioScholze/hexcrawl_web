@@ -245,6 +245,28 @@ const isViewer: Guard<Viewer> = (value): value is Viewer =>
   isObject(value) &&
   (value.role === 'dm' || (value.role === 'player' && optional(listOf(isString))(value.plays)))
 
+const isJournalEntry = shape<JournalEntry>({
+  id: isString,
+  who: isViewer,
+  cause: oneOf<StepCause>('action', 'undo', 'redo', 'rewind'),
+  rewindTo: optional(nullable(isString)),
+  turn: isTurn,
+  at: isNumber,
+  changes: listOf(isJournalChange),
+})
+
+// A rewind can only have gone back to an entry made before it, so a target
+// later in the list, or its own id, is a hand-made file.
+const isJournal: Guard<readonly JournalEntry[]> = (value): value is readonly JournalEntry[] => {
+  if (!listOf(isJournalEntry)(value)) return false
+  const earlier = new Set<string>()
+  for (const { id, rewindTo } of value) {
+    if (typeof rewindTo === 'string' && !earlier.has(rewindTo)) return false
+    earlier.add(id)
+  }
+  return true
+}
+
 /** One check per snapshot field; a new field is one line here and one in ADDED_FIELD_DEFAULTS. */
 export const SNAPSHOT_FIELDS: { [K in keyof MapSnapshot]-?: Guard<MapSnapshot[K]> } = {
   terrain: shape<TerrainControls>({
@@ -396,16 +418,7 @@ export const SNAPSHOT_FIELDS: { [K in keyof MapSnapshot]-?: Guard<MapSnapshot[K]
   seatSecrets: listOf(shape<SeatSecret>({ name: isString, secret: isString })),
   tableId: (value): value is string => isString(value) && HEX_128.test(value),
   characters: isCharacters,
-  journal: listOf(
-    shape<JournalEntry>({
-      id: isString,
-      who: isViewer,
-      cause: oneOf<StepCause>('action', 'undo', 'redo'),
-      turn: isTurn,
-      at: isNumber,
-      changes: listOf(isJournalChange),
-    }),
-  ),
+  journal: isJournal,
 }
 
 /** The fields every version 1 file has carried since the first export. */
