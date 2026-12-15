@@ -124,7 +124,7 @@ const dome = [
           @click="store.rewindTurn"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 4 L4 12 L17 20 Z" /></svg>
-          <span class="sr">wind the clock back a turn</span>
+          <span class="sr-only">wind the clock back a turn</span>
         </button>
 
         <span class="label">
@@ -142,7 +142,7 @@ const dome = [
           @click="advanceTurn"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 L20 12 L7 20 Z" /></svg>
-          <span class="sr">let the next turn pass</span>
+          <span class="sr-only">let the next turn pass</span>
         </button>
       </div>
 
@@ -305,14 +305,6 @@ button:disabled {
   letter-spacing: 0.08em;
   color: rgba(230, 232, 236, 0.7);
   text-shadow: 0 1px 2px rgba(8, 10, 16, 0.95);
-}
-
-.sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
 }
 
 /* On a phone it sits right under the folded panel headers (MapView sets
