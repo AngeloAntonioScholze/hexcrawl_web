@@ -1,6 +1,8 @@
 # hexcrawl_web
 
-Project definition and rules for agents. Features, decisions and ideas live in the root vault: `vault/hexcrawl_web/Hexcrawl Web.md` (`/feature-doc`). Tasks live in the root beads DB under label `repo:hexcrawl_web`.
+Project definition and rules for agents. Features, decisions and ideas live in the root brain: `brain/hexcrawl_web/Hexcrawl Web.md` (`/feature-doc`). Tasks live in the root beads DB under label `repo:hexcrawl_web`.
+
+Purpose, audience, goals and roadmap: brain/hexcrawl_web/Hexcrawl Web Definition.md.
 
 ## Purpose
 3D hexcrawl sandbox in the browser. A DM and players run hexcrawl-style tabletop RPG maps together: 3D hex terrain, party movement, fog of war, day/night clock, caravans and merchants, encounters, live sessions over WebRTC.
@@ -50,10 +52,10 @@ docs/reference/ art references
 - **Windowed world**: the grid draws only a viewport-sized window of a large world (`engine/hexWindow.ts`, `composables/useHexWindow.ts`).
 - **Permissions**: every store action is gated by `may()` against `HEX_MAP_RULES` in `src/session/permissions.ts`.
 - **Player view**: DM state is projected down to a player view (`session/projection.ts`) before being sent or rendered for players.
-- **Seat admission**: a typed name never claims a seat on its own. Returning players prove a per-seat secret (HMAC over the host's nonce, room code and name; `session/admission.ts`, `seats.ts`). Name keys go through `session/names.ts` (NFKC, control/format chars stripped). Detail: `vault/hexcrawl_web/features/Session and Permissions.md`.
+- **Seat admission**: a typed name never claims a seat on its own. Returning players prove a per-seat secret (HMAC over the host's nonce, room code and name; `session/admission.ts`, `seats.ts`). Name keys go through `session/names.ts` (NFKC, control/format chars stripped). Detail: `brain/hexcrawl_web/features/Session and Permissions.md`.
 
 ## Rules
-- **UI**: dialogs and panels take gameuidatabase.com as the base guide (`vault/_shared/Game UI Reference.md`).
+- **UI**: dialogs and panels take gameuidatabase.com as the base guide (`brain/_shared/Game UI Reference.md`).
 - **GitHub workflows**: every `uses:` is pinned to a full commit SHA with the tag in a comment (Dependabot updates both). Keep workflow-level permissions at `contents: read` and grant extra scopes per job. Checkout sets `persist-credentials: false`. Pass `${{ }}` values to `run:` through `env:`, never inline.
 - **Git**: root policy applies. Agents may commit once the work is validated; ask before `git push`, tags and PRs.
 - Every new store action needs:
