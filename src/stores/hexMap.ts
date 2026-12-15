@@ -1665,9 +1665,24 @@ export const useHexMapStore = defineStore('hexMap', () => {
   const canRewind = computed(() => turn.value > 0)
 
   /**
+   * Earlier entities with today's owners, and with hidden and hostile as they
+   * are now where the owner changed, since handing over sets both.
+   */
+  const keepSeating = (earlier: readonly Entity[]): Entity[] => {
+    const now = new Map(entities.value.map((one) => [one.id, one]))
+    return earlier.map((one) => {
+      const current = now.get(one.id)
+      if (!current || current.owner === one.owner) return one
+      return { ...one, owner: current.owner, hidden: current.hidden, hostile: current.hostile }
+    })
+  }
+
+  /**
    * Puts the whole map back as it stood just after a journal entry, or before
    * the first one for null. It is a step of its own: undo takes it back, and
-   * the journal keeps every entry after the one it went back to.
+   * the journal keeps every entry after the one it went back to. The seating
+   * and who owns each entity stay as they are now, as they do for undo, so no
+   * player at the table is unseated by it.
    */
   const rewindTo = (target: string | null): void => {
     if (!may('rewind') || stroking) return
@@ -1675,6 +1690,8 @@ export const useHexMapStore = defineStore('hexMap', () => {
     const from = target === null ? 0 : list.findIndex((one) => one.id === target) + 1
     if ((target !== null && from === 0) || from >= list.length) return
     const restored = rewound((name) => slots[name]?.get(), list.slice(from))
+    delete restored.seats
+    if (restored.entities) restored.entities = keepSeating(restored.entities as Entity[])
     rewindTarget = target
     restoringMap(() => {
       for (const [name, value] of Object.entries(restored)) slots[name]?.set(value)
@@ -2216,20 +2233,22 @@ export const useHexMapStore = defineStore('hexMap', () => {
   watch(
     [terrain, worldRadius],
     () => {
+      // What the view points at in the old world goes even when a restore
+      // brings the game itself back.
+      selectedHex.value = null
+      roadTail.value = null
       if (restoring) return
       turn.value = 0
       setFrames([])
       origins.value = new Map()
       queue.value = new Map()
       supplies.value = new Map()
-      selectedHex.value = null
       notes.value = new Map()
       events.value = new Map()
       locations.value = new Map()
       resources.value = []
       fogEdits.value = NO_FOG_EDITS
       roads.value = new Set()
-      roadTail.value = null
       rivers.value = new Set()
       terrainOverrides.value = new Map()
       history.clear()

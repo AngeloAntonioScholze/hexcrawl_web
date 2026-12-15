@@ -514,7 +514,7 @@ export function saveSnapshot(
     }
     db.exec({ sql: 'DELETE FROM journal WHERE ord >= ?', bind: [kept] })
     const entry = db.prepare(
-      'INSERT INTO journal (ord, id, role, plays, cause, turn, at, changes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO journal (ord, id, role, plays, cause, rewind_to, turn, at, changes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
     try {
       journal.entries.forEach((one, index) => {
@@ -525,6 +525,7 @@ export function saveSnapshot(
             one.who.role,
             one.who.role === 'player' && one.who.plays ? JSON.stringify(one.who.plays) : null,
             one.cause,
+            one.rewindTo ?? null,
             one.turn,
             one.at,
             JSON.stringify(one.changes),
@@ -549,6 +550,9 @@ const journalEntry = (row: Record<string, unknown>): JournalEntry => ({
             : {}),
         },
   cause: String(row.cause) as JournalEntry['cause'],
+  ...(row.cause === 'rewind'
+    ? { rewindTo: typeof row.rewind_to === 'string' ? row.rewind_to : null }
+    : {}),
   turn: Number(row.turn),
   at: Number(row.at),
   changes: JSON.parse(String(row.changes)) as readonly JournalChange[],

@@ -404,6 +404,17 @@ describe('parseMapFile', () => {
     ['a journal entry by nobody', (map) => (map.journal[0].who = { role: 'ghost' }), 'journal'],
     ['an unknown journal cause', (map) => (map.journal[0].cause = 'magic'), 'journal'],
     ['a rewind to a number', (map) => (map.journal[2].rewindTo = 7), 'journal'],
+    ['a rewind to itself', (map) => (map.journal[2].rewindTo = 'j3'), 'journal'],
+    [
+      'a rewind to an entry not in the journal',
+      (map) => (map.journal[2].rewindTo = 'jx'),
+      'journal',
+    ],
+    [
+      'a rewind to a later entry',
+      (map) => map.journal.unshift({ ...map.journal[2], id: 'j0', rewindTo: 'j3' }),
+      'journal',
+    ],
     [
       'a journal change with no target',
       (map) => delete map.journal[1].changes[0].target,

@@ -316,7 +316,9 @@ const frameOf = (value: Json): unknown => {
   const { records, states } = (value ?? {}) as JsonObject
   return {
     records: copy(records ?? []),
-    states: new Map(Object.entries((states ?? {}) as JsonObject).map(([id, one]) => [id, copy(one)])),
+    states: new Map(
+      Object.entries((states ?? {}) as JsonObject).map(([id, one]) => [id, copy(one)]),
+    ),
   }
 }
 
@@ -530,7 +532,9 @@ const headline = (
     const key = first.key ?? ''
     const whole = changes.find((one) => one.key === key && one.field === undefined)
     return (
-      names(key) ?? (whole ? (objectName(whole.old) ?? objectName(whole.new)) : undefined) ?? fallback
+      names(key) ??
+      (whole ? (objectName(whole.old) ?? objectName(whole.new)) : undefined) ??
+      fallback
     )
   }
   const pick = (added: string, removed: string, edited: string): string =>
@@ -664,8 +668,10 @@ export function summarize(
     if (entry.rewindTo === null) return 'Rewound to the start'
     const target = entry.rewindTo === undefined ? undefined : find(entry.rewindTo)
     if (!target) return 'Rewound the map'
-    const line = summarize(target, names, find)
-    const after = line.length <= QUOTE_LIMIT ? `, after "${line}"` : ''
+    // Another rewind is named by its time alone, so a chain of them, or a
+    // hand-made loop, is never followed.
+    const line = target.cause === 'rewind' ? '' : summarize(target, names)
+    const after = line !== '' && line.length <= QUOTE_LIMIT ? `, after "${line}"` : ''
     return `Rewound to ${clockName(target.turn)}${after}`
   }
   const target = HEADLINE.find((one) => entry.changes.some((change) => change.target === one))
