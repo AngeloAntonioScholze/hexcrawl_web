@@ -5,7 +5,8 @@ import type { HexKey } from '../hex/coords'
 import type { Viewer } from '../session/permissions'
 import type { JournalEntry } from '../stores/journal'
 import { DEFAULT_RESOURCE_SPACING, defaultResourceChances } from '../terrain/resources'
-import { loadSnapshot, saveSnapshot, type MapSnapshot } from './mapState'
+import { createJournalSync } from './mapSession'
+import { loadSnapshot, saveSnapshot, type MapBody, type MapSnapshot } from './mapState'
 import { migrate, schemaVersion, SCHEMA_VERSION } from './schema'
 import { openMemoryDatabase } from './sqlite'
 
@@ -654,6 +655,46 @@ describe('map state', () => {
       /shorter/,
     )
     expect(loadSnapshot(db)!.journal.map((one) => one.id)).toEqual(['a'])
+  })
+
+  it('refuses a save with neither a journal nor a tail, leaving the saved journal alone', () => {
+    saveSnapshot(db, snapshot({ journal: [entry('a')] }))
+    const body: Partial<MapSnapshot> = snapshot()
+    delete body.journal
+    // @ts-expect-error a body without a journal must come with a tail
+    expect(() => saveSnapshot(db, body as MapBody)).toThrow(/journal tail/)
+    expect(loadSnapshot(db)!.journal.map((one) => one.id)).toEqual(['a'])
+  })
+
+  it.each([-1, 1.5, Number.NaN])('refuses a tail that starts at %s', (from) => {
+    saveSnapshot(db, snapshot({ journal: [entry('a'), entry('b')] }))
+    expect(() => saveSnapshot(db, snapshot(), { from, entries: [entry('z')] })).toThrow(/tail/)
+    expect(loadSnapshot(db)!.journal.map((one) => one.id)).toEqual(['a', 'b'])
+  })
+
+  it('keeps the journal right through overlapping saves and a map switch', async () => {
+    const other = await openMemoryDatabase()
+    migrate(other)
+    saveSnapshot(other, snapshot({ journal: [entry('x'), entry('y'), entry('z')] }))
+
+    const sync = createJournalSync()
+    const first = sync.tail([entry('a'), entry('b')])
+    const second = sync.tail([entry('a'), entry('b'), entry('c')])
+    saveSnapshot(db, snapshot(), first)
+    saveSnapshot(db, snapshot(), second)
+    sync.confirm(first)
+    sync.confirm(second)
+    expect(loadSnapshot(db)!.journal.map((one) => one.id)).toEqual(['a', 'b', 'c'])
+
+    const opened = loadSnapshot(other)!
+    sync.reset(opened.journal.length)
+    const next = sync.tail([...opened.journal, entry('w')])
+    expect(next.from).toBe(2)
+    saveSnapshot(other, snapshot(), next)
+    sync.confirm(next)
+
+    expect(loadSnapshot(other)!.journal.map((one) => one.id)).toEqual(['x', 'y', 'z', 'w'])
+    expect(loadSnapshot(db)!.journal.map((one) => one.id)).toEqual(['a', 'b', 'c'])
   })
 
   it('lets the journal be emptied', () => {

@@ -158,11 +158,18 @@ const hexOrNull = (value: unknown): HexKey | null =>
  * away from on the next reload. The journal is the exception: it comes as the
  * entries from index `from` on, and a save without one writes it whole.
  */
+export function saveSnapshot(db: Database, snapshot: MapSnapshot, journal?: JournalTail): void
+export function saveSnapshot(db: Database, snapshot: MapBody, journal: JournalTail): void
 export function saveSnapshot(
   db: Database,
   snapshot: MapBody & Partial<Pick<MapSnapshot, 'journal'>>,
-  journal: JournalTail = { from: 0, entries: snapshot.journal ?? [] },
+  tail?: JournalTail,
 ): void {
+  const journal = tail ?? (snapshot.journal && { from: 0, entries: snapshot.journal })
+  if (!journal) throw new Error('a save without a journal needs a journal tail')
+  if (!Number.isInteger(journal.from) || journal.from < 0) {
+    throw new Error('the journal tail must start at a non-negative whole number')
+  }
   db.transaction(() => {
     db.exec({
       sql: SAVE_MAP,
