@@ -87,9 +87,9 @@ export function createJournalSync() {
     confirm(tail: JournalTail): void {
       confirmed = tail.from + tail.entries.length
     },
-    /** The worker's journal is no longer the one the store holds: send it whole next. */
-    reset(): void {
-      confirmed = 0
+    /** The worker's journal is no longer the one the store holds: it now has `restored` rows. */
+    reset(restored = 0): void {
+      confirmed = restored
     },
   }
 }
@@ -152,7 +152,10 @@ export async function startMapSession(store: HexMapStore, library: MapLibrarySto
 
   if (started) {
     library.show(started)
-    if (started.snapshot) store.restore(started.snapshot)
+    if (started.snapshot) {
+      store.restore(started.snapshot)
+      sync.reset(started.snapshot.journal.length)
+    }
   }
 
   // Set while another map is on its way in: anything changed on the one being
@@ -194,10 +197,16 @@ export async function startMapSession(store: HexMapStore, library: MapLibrarySto
   const switchTo = async (command: MapCommand & { type: 'open' | 'create' }): Promise<void> => {
     flush()
     switching = true
-    const opened: OpenedMap = await request(command).finally(() => {
-      switching = false
+    let opened: OpenedMap
+    try {
+      opened = await request(command)
+    } catch (error) {
       sync.reset()
-    })
+      throw error
+    } finally {
+      switching = false
+    }
+    sync.reset(opened.snapshot?.journal.length ?? 0)
     library.show(opened)
     store.restore(
       opened.snapshot ?? {

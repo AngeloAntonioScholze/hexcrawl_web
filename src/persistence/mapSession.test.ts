@@ -71,4 +71,12 @@ describe('the journal tail a save sends', () => {
     expect(again.from).toBe(1)
     expect(ids(again.entries)).toEqual(['b', 'c', 'd'])
   })
+
+  it('resumes after the restored rows, so the first save after a load rewrites none', () => {
+    const sync = createJournalSync()
+    sync.reset(3)
+    const tail = sync.tail([entry('a'), entry('b'), entry('c'), entry('d')])
+    expect(tail.from).toBe(2)
+    expect(ids(tail.entries)).toEqual(['c', 'd'])
+  })
 })
