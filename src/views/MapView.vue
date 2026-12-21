@@ -513,8 +513,12 @@ const olderTurns = computed(() => Math.max(0, adventureLog.value.length - TURNS_
               </div>
 
               <div class="row">
-                <span>map style</span>
-                <select :value="store.terrain.style" @change="onStyle">
+                <span id="world-map-style">map style</span>
+                <select
+                  :value="store.terrain.style"
+                  aria-labelledby="world-map-style"
+                  @change="onStyle"
+                >
                   <option v-for="style in MAP_STYLES" :key="style" :value="style">
                     {{ MAP_STYLE_LABELS[style] }}
                   </option>
@@ -522,7 +526,7 @@ const olderTurns = computed(() => Math.max(0, adventureLog.value.length - TURNS_
               </div>
 
               <div class="row">
-                <span>landmass size</span>
+                <span id="world-scale">landmass size</span>
                 <span class="value">{{ store.terrain.scale }}</span>
               </div>
               <input
@@ -531,11 +535,12 @@ const olderTurns = computed(() => Math.max(0, adventureLog.value.length - TURNS_
                 :min="TERRAIN_LIMITS.scale.min"
                 :max="TERRAIN_LIMITS.scale.max"
                 :step="TERRAIN_LIMITS.scale.step"
+                aria-labelledby="world-scale"
                 @input="onTerrain('scale', $event)"
               />
 
               <div class="row">
-                <span>sea level</span>
+                <span id="world-sea-level">sea level</span>
                 <span class="value">{{ store.terrain.seaLevel.toFixed(2) }}</span>
               </div>
               <input
@@ -544,11 +549,12 @@ const olderTurns = computed(() => Math.max(0, adventureLog.value.length - TURNS_
                 :min="TERRAIN_LIMITS.seaLevel.min"
                 :max="TERRAIN_LIMITS.seaLevel.max"
                 :step="TERRAIN_LIMITS.seaLevel.step"
+                aria-labelledby="world-sea-level"
                 @input="onTerrain('seaLevel', $event)"
               />
 
               <div class="row">
-                <span>relief</span>
+                <span id="world-relief">relief</span>
                 <span class="value">{{ store.terrain.relief.toFixed(1) }}</span>
               </div>
               <input
@@ -557,6 +563,7 @@ const olderTurns = computed(() => Math.max(0, adventureLog.value.length - TURNS_
                 :min="TERRAIN_LIMITS.relief.min"
                 :max="TERRAIN_LIMITS.relief.max"
                 :step="TERRAIN_LIMITS.relief.step"
+                aria-labelledby="world-relief"
                 @input="onTerrain('relief', $event)"
               />
             </div>
@@ -584,7 +591,7 @@ const olderTurns = computed(() => Math.max(0, adventureLog.value.length - TURNS_
             <template #meta>{{ store.resourceSpacing }} hex</template>
             <div class="control stack">
               <div class="row">
-                <span>resource spacing</span>
+                <span id="world-resource-spacing">resource spacing</span>
                 <span class="value">{{ store.resourceSpacing }} hex</span>
               </div>
               <input
@@ -593,6 +600,7 @@ const olderTurns = computed(() => Math.max(0, adventureLog.value.length - TURNS_
                 :min="RESOURCE_SPACING_LIMITS.min"
                 :max="RESOURCE_SPACING_LIMITS.max"
                 :step="RESOURCE_SPACING_LIMITS.step"
+                aria-labelledby="world-resource-spacing"
                 @input="onSpacing"
               />
               <details class="odds">
@@ -663,7 +671,7 @@ const olderTurns = computed(() => Math.max(0, adventureLog.value.length - TURNS_
           <PanelSection fold-key="world.view" title="view">
             <div class="control stack">
               <div class="row">
-                <span>zoom-out limit</span>
+                <span id="world-zoom-limit">zoom-out limit</span>
                 <span class="value">{{ zoomLimit.limit.value }}</span>
               </div>
               <input
@@ -672,6 +680,7 @@ const olderTurns = computed(() => Math.max(0, adventureLog.value.length - TURNS_
                 :min="MIN_MAX_ZOOM"
                 :max="zoomLimit.farthest.value"
                 step="1"
+                aria-labelledby="world-zoom-limit"
                 @input="onZoomLimit"
               />
             </div>

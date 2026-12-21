@@ -14,6 +14,7 @@
         "vue-router": "^5.3.1",
       },
       "devDependencies": {
+        "@antithesishq/bombadil": "0.8.1",
         "@eslint/js": "^10.0.1",
         "@vitejs/plugin-vue": "^6.0.8",
         "@vue/test-utils": "^2.5.1",
@@ -32,6 +33,8 @@
     },
   },
   "packages": {
+    "@antithesishq/bombadil": ["@antithesishq/bombadil@0.8.1", "", { "bin": { "bombadil": "bin/bombadil.js" } }, "sha512-Te7Xa2VfQiZI93yY7trWh76xOzUQZRjOGRGxY38c2lHax0Z0blaf+PQO/0yAEUApv9rGSG0SJKv7rtRxsUVXQg=="],
+
     "@babel/helper-string-parser": ["@babel/helper-string-parser@7.29.7", "", {}, "sha512-Pb5ijPrZ89GDH8223L4UP8i6QApWxs04RbPQJTeWDV0/keR2E36MeKnyr6LYmUUvqRRI+Iv87SuF1W6ErINzYw=="],
 
     "@babel/helper-validator-identifier": ["@babel/helper-validator-identifier@7.29.7", "", {}, "sha512-qehxGkRj55h/ff8EMaJ+cYhyaKlHIxqYDn682wQD7RNp9UujOQsHog2uS0r2vzr4pW+sXf90NeeayjcNaX3fFg=="],

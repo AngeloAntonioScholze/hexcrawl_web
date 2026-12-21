@@ -1,6 +1,7 @@
 import { watch } from 'vue'
 import { cleanName, importedName, neighbourOf, nextMapName, uniqueName } from './mapIndex'
-import type { MapSnapshot } from './mapState'
+import type { JournalTail, MapBody, MapSnapshot } from './mapState'
+import type { JournalEntry } from '../stores/journal'
 import type { MapCommand, MapResponse, MapResult, MapResults, OpenedMap } from './protocol'
 import { newSecret } from '../session/admission'
 import { MAX_SEED, type useHexMapStore } from '../stores/hexMap'
@@ -17,7 +18,7 @@ const LOAD_TIMEOUT_MS = 4000
 
 // The store hands out reactive proxies and a live Set; neither survives being
 // posted to a worker, so the snapshot is flattened on the way out.
-const plain = (snapshot: MapSnapshot): MapSnapshot => ({
+const plain = (snapshot: MapSnapshot): MapBody => ({
   terrain: { ...snapshot.terrain },
   worldRadius: snapshot.worldRadius,
   fog: snapshot.fog,
@@ -69,9 +70,29 @@ const plain = (snapshot: MapSnapshot): MapSnapshot => ({
   seatSecrets: snapshot.seatSecrets.map((one) => ({ ...one })),
   tableId: snapshot.tableId,
   characters: snapshot.characters.map((one) => ({ ...one })),
-  // Entries are plain JSON from the moment they are written, and never changed after.
-  journal: [...snapshot.journal],
 })
+
+/**
+ * Which part of the journal the worker still lacks. Entries are plain JSON from
+ * the moment they are written, and the list only grows bar its last entry being
+ * replaced or dropped, so a save sends from one before the confirmed length.
+ */
+export function createJournalSync() {
+  let confirmed = 0
+  return {
+    tail(journal: readonly JournalEntry[]): JournalTail {
+      const from = Math.min(Math.max(confirmed - 1, 0), journal.length)
+      return { from, entries: journal.slice(from) }
+    },
+    confirm(tail: JournalTail): void {
+      confirmed = tail.from + tail.entries.length
+    },
+    /** The worker's journal is no longer the one the store holds: send it whole next. */
+    reset(): void {
+      confirmed = 0
+    },
+  }
+}
 
 interface Pending {
   resolve: (result: MapResult) => void
@@ -120,7 +141,8 @@ export async function startMapSession(store: HexMapStore, library: MapLibrarySto
 
   // Taken before anything is restored over it: a new map starts from the
   // sandbox's defaults, on a world of its own.
-  const blank = plain(store.snapshot)
+  const blank: MapSnapshot = { ...plain(store.snapshot), journal: [...store.snapshot.journal] }
+  const sync = createJournalSync()
 
   // A worker that answers neither way would otherwise hold the app on a blank
   // page, which is a far worse trade than losing the save.
@@ -140,7 +162,11 @@ export async function startMapSession(store: HexMapStore, library: MapLibrarySto
 
   const write = (): void => {
     if (broken || switching) return
-    void request({ type: 'save', snapshot: plain(store.snapshot) }).catch(complain)
+    const snapshot = store.snapshot
+    const journal = sync.tail(snapshot.journal)
+    request({ type: 'save', snapshot: plain(snapshot), journal })
+      .then(() => sync.confirm(journal))
+      .catch(complain)
   }
 
   let queued: ReturnType<typeof setTimeout> | null = null
@@ -170,6 +196,7 @@ export async function startMapSession(store: HexMapStore, library: MapLibrarySto
     switching = true
     const opened: OpenedMap = await request(command).finally(() => {
       switching = false
+      sync.reset()
     })
     library.show(opened)
     store.restore(
