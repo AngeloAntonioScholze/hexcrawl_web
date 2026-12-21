@@ -28,3 +28,70 @@ jobs:
         run: bunx vitest run
       - name: Typecheck and build
         run: bun run build
+
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      ui: ${{ steps.filter.outputs.ui }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            ui:
+              - 'src/components/**'
+              - 'src/views/**'
+              - 'src/engine/**'
+              - 'src/composables/**'
+              - 'src/router/**'
+              - 'src/input/**'
+              - 'src/assets/**'
+              - 'src/App.vue'
+              - 'src/style.css'
+              - 'src/csp.ts'
+              - 'src/main.ts'
+              - 'src/stores/**'
+              - 'package.json'
+              - 'bun.lock'
+              - 'index.html'
+              - 'public/**'
+              - 'vite.config.ts'
+              - 'bombadil/**'
+              - '.github/workflows/ci.yml'
+
+  bombadil:
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - name: Build
+        run: bunx vite build
+      - name: Serve the build
+        run: nohup bunx vite preview --port 4173 --strictPort > preview.log 2>&1 &
+      - name: Wait for the server
+        run: curl --silent --fail --retry 30 --retry-delay 1 --retry-connrefused http://localhost:4173/ > /dev/null
+      - uses: antithesishq/bombadil-action@d4f3fa478dfd54605f544d2c0d5f0fcfdeeec893 # v3
+        with:
+          origin: http://localhost:4173
+          specification: bombadil/spec.ts
+          time-limit: 5m
+          exit-on-violation: true
+          output-path: bombadil-trace
+          version: 0.8.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: bombadil-trace
+          path: bombadil-trace
+          if-no-files-found: ignore
