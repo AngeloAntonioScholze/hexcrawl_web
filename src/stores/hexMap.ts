@@ -78,6 +78,7 @@ import {
   type EncounterOverride,
   type EncounterRoll,
 } from '../encounters/tables'
+import { entityEdits, type EntityEdit } from '../encounters/entityEdits'
 import { encountersMet, encountersUpTo, interleave, type LogEntry } from '../encounters/log'
 import { defaultEntityName } from '../entities/naming'
 import { resolveTurn } from '../entities/resolve'
@@ -1766,6 +1767,10 @@ export const useHexMapStore = defineStore('hexMap', () => {
     interleave(journey.value, encountersMet(events.value)),
   )
 
+  /** Every hand edit made to one entity, the DM's and the player's, oldest first. */
+  const entityEditsFor = (id: string): EntityEdit[] =>
+    entityEdits(journal.value, items.value).filter((one) => one.entityId === id)
+
   const hexesWalkedFor = (id: string): number =>
     recordsFor(id, turn.value).reduce((total, row) => total + row.entered.length, 0)
 
@@ -2288,6 +2293,7 @@ export const useHexMapStore = defineStore('hexMap', () => {
     journey,
     adventureLog,
     adventureLogFor,
+    entityEditsFor,
     shownEntities,
     tokens,
     positionsAt,

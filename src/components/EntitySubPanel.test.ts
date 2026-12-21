@@ -261,4 +261,108 @@ describe('EntitySubPanel', () => {
       { kind: 'merchant', id: merchant.id },
     ])
   })
+
+  describe('hand edits in the adventure log', () => {
+    const rows = (wrapper: ReturnType<typeof mountPanel>): string[] =>
+      wrapper.findAll('.journey li').map((one) => one.text().replace(/\s+/g, ' '))
+
+    const seated = () => {
+      const { store, party } = boarded()
+      store.assignEntity(party.id, 'Mira')
+      return { store, party }
+    }
+
+    const current = (id: string) => useHexMapStore().entities.find((one) => one.id === id)!
+
+    it('lays edits among turns and encounters, newest first, the seat named for the DM', () => {
+      const { store, party } = seated()
+      store.setPurse(party.id, 50)
+      store.actAs(store.playerViewer('Mira'), () => store.setLevel(party.id, 4))
+      const wrapper = mountPanel(current(party.id))
+
+      const list = rows(wrapper)
+      expect(list[0]).toContain('level 1 → 4')
+      expect(list[0]).toContain(`Mira · t${store.turn}`)
+      expect(list[1]).toContain('gold 0 → 50 gp')
+      expect(list[1]).toContain(`dm · t${store.turn}`)
+      expect(list[1]).toContain('✎')
+      const turnAt = list.findIndex((one) => one.includes('hex') && !one.includes('✎'))
+      expect(turnAt).toBeGreaterThan(1)
+    })
+
+    it('gives each edit row one sentence for assistive tech, and hides the visible spans', () => {
+      const { store, party } = seated()
+      store.setPurse(party.id, 50)
+      const wrapper = mountPanel(current(party.id))
+      const row = wrapper.get('.journey .edit')
+      expect(row.attributes('title')).toBe('dm changed gold from 0 to 50, turn 2')
+      expect(row.get('.sr-only').text()).toBe('dm changed gold from 0 to 50, turn 2')
+      expect(row.findAll('[aria-hidden="true"]').length).toBeGreaterThan(1)
+      expect(wrapper.get('ol.journey').attributes('tabindex')).toBe('0')
+      expect(wrapper.get('ol.journey').attributes('aria-label')).toBe('adventure log, newest first')
+    })
+
+    it('reads "you" to the owner in the players\' view, and shows nothing for another entity', async () => {
+      const { store, party } = seated()
+      const caravan = store.entities.find((one) => one.kind === 'caravan')!
+      store.actAs(store.playerViewer('Mira'), () => store.setPurse(party.id, 50))
+      store.setEntityHostile(caravan.id, true)
+      store.dmView = false
+      const own = mountPanel(current(party.id))
+      await nextTick()
+      expect(own.get('.journey .edit').text()).toContain(`you · t${store.turn}`)
+
+      const other = mountPanel(current(caravan.id))
+      expect(other.find('.journey .edit').exists()).toBe(false)
+    })
+
+    it('marks an undone edit and dims one the crawl was wound back from', () => {
+      const { store, party } = seated()
+      store.advanceTurn()
+      store.setPurse(party.id, 50)
+      store.undo()
+      store.rewindTurn()
+      const wrapper = mountPanel(current(party.id))
+      const edits = wrapper.findAll('.journey .edit')
+      expect(edits[0].text()).toContain('undo · ')
+      expect(edits[0].text()).toContain('gold 50 → 0 gp')
+      expect(edits.every((one) => one.classes('ahead'))).toBe(true)
+    })
+
+    it('reads item edits as added, quantity and removed', () => {
+      const { store, party } = seated()
+      const rope = store.addItem(party.id, { name: 'rope', quantity: 2 })!
+      store.advanceTurn()
+      store.editItem(rope.id, { quantity: 3 })
+      store.advanceTurn()
+      store.removeItem(rope.id)
+      const list = rows(mountPanel(current(party.id)))
+      expect(list.some((one) => one.includes('added rope ×2'))).toBe(true)
+      expect(list.some((one) => one.includes('rope ×2 → ×3'))).toBe(true)
+      expect(list.some((one) => one.includes('removed rope ×3'))).toBe(true)
+    })
+
+    it('shows the section for an entity with edits and no turn walked', () => {
+      const store = useHexMapStore()
+      const npc = added('npc', 'Hob')
+      store.renameEntity(npc.id, 'Hobb')
+      const wrapper = mountPanel(current(npc.id))
+      expect(sections(wrapper)).toContain('adventure log')
+      expect(wrapper.get('#sec-l1-person-log .row .value').text()).toBe('0')
+      expect(rows(wrapper)).toHaveLength(1)
+    })
+
+    it('shows the newest 60 entries and counts the rest', () => {
+      const store = useHexMapStore()
+      const npc = added('npc', 'Hob')
+      for (let at = 0; at < 61; at++) {
+        store.setPace(npc.id, at % 2 === 0 ? 2 : 3)
+        store.advanceTurn()
+      }
+      const wrapper = mountPanel(current(npc.id))
+      expect(wrapper.findAll('.journey li')).toHaveLength(60)
+      const total = store.adventureLogFor(npc.id).length + store.entityEditsFor(npc.id).length
+      expect(wrapper.text()).toContain(`and ${total - 60} earlier`)
+    })
+  })
 })

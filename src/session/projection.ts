@@ -6,6 +6,7 @@ import { idleState, sightAt, type Entity, type EntityState } from '../entities/e
 import type { Item } from '../entities/inventory'
 import type { Merchant } from '../entities/merchant'
 import { carriesSupplies, suppliesAt, type Supplies, type SupplyEntry } from '../entities/supplies'
+import { playerEntityEdits, type EntityEdit } from '../encounters/entityEdits'
 import { encountersUpTo } from '../encounters/log'
 import { visiblePois } from '../engine/poiMarkers'
 import { resourceMarks, type ResourceView } from '../engine/resourceMarkers'
@@ -89,6 +90,12 @@ export interface PlayerProjection {
   rivers: RoadEdge[]
   /** The purse and level of every visible party and npc, the defaults spelled out. */
   characters: SavedCharacter[]
+  /**
+   * The hand edits made to the player-owned entities shown, oldest first, up to
+   * the turn, and only those made while the entity was theirs and shown. DM-owned
+   * entities' are never sent: the DM's edits to a monster are the DM's business.
+   */
+  entityEdits: EntityEdit[]
 }
 
 // Parsed once per hex rather than once per comparison: an explored set of a
@@ -491,5 +498,6 @@ function project(
     characters: shown
       .filter((one) => hasCharacter(one.kind))
       .map((one) => ({ entityId: one.id, ...characterIn(sheet, one.id) })),
+    entityEdits: playerEntityEdits(snapshot.journal, snapshot.items, snapshot.entities, turn),
   }
 }

@@ -5,6 +5,7 @@ import type { Entity, EntityState } from '../entities/entity'
 import { carriesInventory, type Item } from '../entities/inventory'
 import type { Merchant } from '../entities/merchant'
 import { NO_SUPPLIES, type Supplies } from '../entities/supplies'
+import type { EntityEdit } from '../encounters/entityEdits'
 import { encountersMet, interleave, type LogEntry } from '../encounters/log'
 import type { ResourceView } from '../engine/resourceMarkers'
 import type { HexEvent, HexLocation } from '../hex/content'
@@ -293,6 +294,8 @@ export interface PlayerView {
   stops: ComputedRef<{ hexes: Axial[]; color: string }>
   adventureLog: ComputedRef<LogEntry<JourneyRow>[]>
   hexesWalked: ComputedRef<number>
+  /** The hand edits to one player-owned entity; none for any other. */
+  entityEditsFor(id: string): readonly EntityEdit[]
   /** Who walks on their own; riders are listed under their caravan. */
   walking: ComputedRef<readonly Entity[]>
   ridersOf(caravanId: string): readonly Entity[]
@@ -376,6 +379,7 @@ function createPlayerView(store: ReturnType<typeof useHexMapStore>): PlayerView 
     stops: settled(() => stopsOf(scene.value, selectedId())),
     adventureLog: settled(() => logOf(scene.value, selectedId())),
     hexesWalked: computed(() => hexesWalkedBy(scene.value, selectedId())),
+    entityEditsFor: (id) => projection.value.entityEdits.filter((one) => one.entityId === id),
     walking: computed(() =>
       scene.value.entities.filter((one) => !scene.value.states.get(one.id)?.riding),
     ),

@@ -446,6 +446,182 @@ describe('what the players never get', () => {
   })
 })
 
+describe('the hand edits to an entity', () => {
+  const edit = (target: string, key: string, field: string, old: string, next: string) => ({
+    id: `edit-${key}-${field}`,
+    who: { role: 'dm' as const },
+    cause: 'action' as const,
+    turn: 0,
+    at: 1700000000000,
+    changes: [{ target, key, field, old, new: next }],
+  })
+
+  const edited = (): MapSnapshot => {
+    const map = snapshot()
+    return {
+      ...map,
+      entities: [...map.entities, { ...entity('guard', 'npc', false), owner: 'dm' }],
+      journal: [
+        edit('entities', 'party', 'name', 'party', 'heroes'),
+        edit('entities', 'spy', 'name', 'spy', 'rogue'),
+        edit('entities', 'guard', 'name', 'guard', 'captain'),
+        {
+          ...edit('characters', 'party', 'x', '', ''),
+          changes: [
+            {
+              target: 'characters',
+              key: 'party',
+              old: null,
+              new: { purse: 12, level: 3 },
+            },
+          ],
+        },
+        edit('notes', '0,0', 'x', 'a', 'b'),
+      ],
+    }
+  }
+
+  it("sends a player-owned shown entity's edits", () => {
+    expect(project(edited()).entityEdits.map((one) => [one.entityId, one.field])).toEqual([
+      ['party', 'name'],
+      ['party', 'purse'],
+      ['party', 'level'],
+    ])
+  })
+
+  it("sends nothing of a DM-owned entity's, shown or hidden", () => {
+    const text = JSON.stringify(project(edited()).entityEdits)
+    expect(text).not.toContain('captain')
+    expect(text).not.toContain('rogue')
+  })
+
+  it("sends nothing of a hidden player-owned entity's, and leaves its id out", () => {
+    const map = edited()
+    const view = project({
+      ...map,
+      entities: map.entities.map((one) => (one.id === 'spy' ? { ...one, owner: 'player' } : one)),
+    })
+    expect(view.entityEdits.some((one) => one.entityId === 'spy')).toBe(false)
+    expect(JSON.stringify(view)).not.toContain('rogue')
+  })
+
+  it('names who edited by role alone', () => {
+    const map = edited()
+    const view = project({
+      ...map,
+      journal: [{ ...map.journal[0], who: { role: 'player', plays: ['party', 'spy'] } }],
+    })
+    expect(view.entityEdits).toEqual([expect.objectContaining({ by: 'player' })])
+    expect(JSON.stringify(view)).not.toContain('plays')
+  })
+
+  it('is empty for a map with an empty journal', () => {
+    expect(project({ ...snapshot(), journal: [] }).entityEdits).toEqual([])
+  })
+
+  const entry = (
+    n: number,
+    field: string,
+    old: string | boolean,
+    next: string | boolean,
+    turn = 0,
+  ) => ({
+    id: `entry-${n}`,
+    who: { role: 'dm' as const },
+    cause: 'action' as const,
+    turn,
+    at: 1700000000000 + n,
+    changes: [{ target: 'entities', key: 'guard', field, old, new: next }],
+  })
+
+  const withGuard = (owner: Entity['owner'], hidden: boolean, journal: MapSnapshot['journal']) => {
+    const map = snapshot()
+    return project({
+      ...map,
+      entities: [...map.entities, { ...entity('guard', 'npc', hidden), owner }],
+      journal,
+    }).entityEdits
+  }
+
+  const fields = (edits: readonly { field: string }[]) => edits.map((one) => one.field)
+
+  it('DM-owned, edited, then assigned: the edits before the assignment are not sent', () => {
+    const edits = withGuard('player', false, [
+      entry(1, 'name', 'the lich', 'guard'),
+      entry(2, 'hidden', true, false),
+      entry(3, 'owner', 'dm', 'player'),
+      entry(4, 'name', 'guard', 'captain'),
+    ])
+    expect(fields(edits)).toEqual(['owner', 'name'])
+    expect(JSON.stringify(edits)).not.toContain('the lich')
+  })
+
+  it('hidden, edited, then shown: only the showing and what came after are sent', () => {
+    const edits = withGuard('player', false, [
+      entry(1, 'name', 'traitor', 'guard'),
+      entry(2, 'hidden', false, true),
+      entry(3, 'name', 'guard', 'turncoat'),
+      entry(4, 'hidden', true, false),
+      entry(5, 'name', 'turncoat', 'captain'),
+    ])
+    expect(edits.map((one) => [one.id, one.field, one.new])).toEqual([
+      ['entry-1:0:0', 'name', 'guard'],
+      ['entry-4:0:0', 'hidden', false],
+      ['entry-5:0:0', 'name', 'captain'],
+    ])
+  })
+
+  it('owned, back to the DM, then owned again: the DM spell is left out', () => {
+    const edits = withGuard('player', false, [
+      entry(1, 'name', 'guard', 'warden'),
+      entry(2, 'owner', 'player', 'dm'),
+      entry(3, 'name', 'warden', 'the lich'),
+      entry(4, 'owner', 'dm', 'player'),
+    ])
+    expect(edits.map((one) => [one.field, one.new])).toEqual([
+      ['name', 'warden'],
+      ['owner', 'player'],
+    ])
+    expect(JSON.stringify(edits)).not.toContain('the lich')
+  })
+
+  it('owned, then back to the DM: nothing is sent', () => {
+    const edits = withGuard('dm', false, [
+      entry(1, 'name', 'guard', 'warden'),
+      entry(2, 'owner', 'player', 'dm'),
+    ])
+    expect(edits).toEqual([])
+  })
+
+  it('leaves out edits from past the turn, as after a rewind', () => {
+    const edits = withGuard('player', false, [
+      entry(1, 'name', 'guard', 'warden', 1),
+      entry(2, 'name', 'warden', 'the lich', 2),
+    ])
+    expect(edits.map((one) => one.new)).toEqual(['warden'])
+  })
+
+  it('leaves out edits made before the entity was placed', () => {
+    const placed = {
+      ...entry(2, 'x', '', ''),
+      changes: [
+        {
+          target: 'entities',
+          key: 'guard',
+          old: null,
+          new: { id: 'guard', name: 'guard', owner: 'player', hidden: false },
+        },
+      ],
+    }
+    const edits = withGuard('player', false, [
+      entry(1, 'name', 'the lich', 'guard'),
+      placed,
+      entry(3, 'name', 'guard', 'warden'),
+    ])
+    expect(edits.map((one) => one.new)).toEqual(['warden'])
+  })
+})
+
 describe('what the players do get', () => {
   it('has the clock and the world size', () => {
     const view = project()
