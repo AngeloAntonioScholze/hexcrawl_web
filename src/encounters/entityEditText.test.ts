@@ -64,11 +64,11 @@ describe('describeEdit', () => {
       'shown to players',
       'dm showed it to players, turn 3',
     ],
-    [{ field: 'hostile', old: false, new: true }, 'marked hostile', 'dm marked it hostile, turn 3'],
+    [{ field: 'hostile', old: false, new: true }, 'marked hostile', 'dm marked hostile, turn 3'],
     [
       { field: 'hostile', old: true, new: false },
       'no longer hostile',
-      'dm marked it no longer hostile, turn 3',
+      'dm no longer hostile, turn 3',
     ],
     [
       { field: 'owner', old: 'dm', new: 'player' },
@@ -140,11 +140,11 @@ describe('describeEdit', () => {
     const base = { field: 'hostile', old: true, new: false } as const
     expect(describeEdit(edit({ ...base, cause: 'undo' }), 'dm')).toMatchObject({
       prefix: 'undo · ',
-      sentence: 'dm undid: marked it no longer hostile, turn 3',
+      sentence: 'dm undid: no longer hostile, turn 3',
     })
     expect(describeEdit(edit({ ...base, cause: 'redo' }), 'you')).toMatchObject({
       prefix: 'redo · ',
-      sentence: 'you redid: marked it no longer hostile, turn 3',
+      sentence: 'you redid: no longer hostile, turn 3',
     })
   })
 })

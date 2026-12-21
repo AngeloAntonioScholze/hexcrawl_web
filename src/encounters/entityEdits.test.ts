@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { flatTiles } from '../session/snapshotFixture'
 import { useHexMapStore } from '../stores/hexMap'
 import type { JournalEntry } from '../stores/journal'
-import { entityEdits } from './entityEdits'
+import { entityEdits, playerEntityEdits } from './entityEdits'
 
 type Store = ReturnType<typeof useHexMapStore>
 
@@ -154,6 +154,16 @@ describe('entityEdits', () => {
     ])
   })
 
+  it('gives the same answer while the journal and items stand', () => {
+    const store = setup()
+    const id = store.entities[0].id
+    store.setPurse(id, 5)
+    const first = entityEdits(store.journal, store.items)
+    expect(entityEdits(store.journal, store.items)).toBe(first)
+    store.setLevel(id, 2)
+    expect(entityEdits(store.journal, store.items)).toHaveLength(2)
+  })
+
   it('ignores journal entries of other slots', () => {
     const entry: JournalEntry = {
       id: 'x',
@@ -164,5 +174,32 @@ describe('entityEdits', () => {
       changes: [{ target: 'notes', key: '1,1', old: null, new: 'a well' }],
     }
     expect(entityEdits([entry], [])).toEqual([])
+  })
+})
+
+describe('playerEntityEdits', () => {
+  const forPlayers = (store: Store) =>
+    playerEntityEdits(store.journal, store.items, store.entities, store.turn)
+
+  it('leaves out what the DM did before handing an entity over', () => {
+    const store = setup()
+    const id = store.addEntity('the lich', 'npc', 'dm')!.id
+    store.renameEntity(id, 'guard')
+    store.addItem(id, { name: 'phylactery', quantity: 1 })
+    store.setEntityOwner(id, 'player')
+    store.setPurse(id, 5)
+
+    const rows = forPlayers(store).filter((one) => one.entityId === id)
+    expect(rows.map((one) => one.field)).toEqual(['owner', 'hidden', 'purse'])
+    expect(JSON.stringify(rows)).not.toContain('the lich')
+    expect(JSON.stringify(rows)).not.toContain('phylactery')
+  })
+
+  it('sends copies, never the shared rows', () => {
+    const store = setup()
+    const id = store.entities[0].id
+    store.setPurse(id, 5)
+    expect(forPlayers(store)[0]).not.toBe(entityEdits(store.journal, store.items)[0])
+    expect(forPlayers(store)[0]).toEqual(entityEdits(store.journal, store.items)[0])
   })
 })

@@ -126,8 +126,8 @@ function wordsOf(edit: EntityEdit): Words {
         : { text: 'shown to players', action: 'showed it to players' }
     case 'hostile':
       return edit.new === true
-        ? { text: 'marked hostile', action: 'marked it hostile' }
-        : { text: 'no longer hostile', action: 'marked it no longer hostile' }
+        ? { text: 'marked hostile', action: 'marked hostile' }
+        : { text: 'no longer hostile', action: 'no longer hostile' }
     case 'owner':
       return {
         text: `owner ${ownerWord(edit.old)} → ${ownerWord(edit.new)}`,
