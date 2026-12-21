@@ -431,6 +431,8 @@ function project(
   // a gap would draw a segment across ground they cannot see.
   const knownPrefix = (id: string, route: readonly HexKey[], waypoints: readonly HexKey[]) => {
     if (!clipped.has(id)) return { route: [...route], waypoints: [...waypoints] }
+    // Where the walker stands is hidden: a route starting there would give it away.
+    if (!mayKnow(id, record.stateAt(id, turn).at)) return { route: [], waypoints: [] }
     const end = route.findIndex((hex) => !mayKnow(id, hex))
     const kept = route.slice(0, end === -1 ? undefined : end)
     const inside = new Set(kept)

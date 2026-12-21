@@ -825,6 +825,29 @@ describe('what a visible DM-owned entity gives away', () => {
     })
   })
 
+  it('sends no route of a revealed npc standing on a hex the players do not know', () => {
+    const map = revealing(withNpcs(), 'guard')
+    map.fogEdits = [{ hex: '2,0', revealed: false }]
+    map.states = map.states.map((one) =>
+      one.entityId === 'guard'
+        ? { ...one, pending: ['3,0', '2,0'], waypoints: ['3,0'] }
+        : one,
+    )
+    map.queue = map.queue.map((one) =>
+      one.entityId === 'guard'
+        ? { entityId: 'guard', action: { kind: 'move', route: ['3,0'], waypoints: ['3,0'] } }
+        : one,
+    )
+    const view = project(map)
+    const state = view.states.find((one) => one.entityId === 'guard')
+    expect(state).toMatchObject({ at: null, pending: [], waypoints: [] })
+    expect(view.queue.find((one) => one.entityId === 'guard')?.action).toEqual({
+      kind: 'move',
+      route: [],
+      waypoints: [],
+    })
+  })
+
   it('reveals no route of a DM entity that is not an npc, flag or not', () => {
     const map = revealing(withNpcs(), 'guard')
     map.entities = map.entities.map((one) =>
