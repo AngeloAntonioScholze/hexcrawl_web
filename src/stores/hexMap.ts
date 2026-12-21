@@ -152,8 +152,8 @@ import {
   type Seat,
   type SeatSecret,
 } from '../session/seats'
-import { createHistory, slotOf } from './history'
-import { createRecorder, type JournalEntry } from './journal'
+import { createHistory, slotOf, type Slot } from './history'
+import { createRecorder, rewound, type JournalEntry } from './journal'
 
 const NOTHING_IN_SIGHT: PartySight = { radius: 0, visible: new Set(), blocked: new Set() }
 
@@ -453,7 +453,7 @@ export const useHexMapStore = defineStore('hexMap', () => {
    * the clock, the seating and the world are only observed: they leave no step
    * and forget every step, but the journal still hears them.
    */
-  const history = createHistory({
+  const slots: Readonly<Record<string, Slot<unknown>>> = {
     turn: slotOf(turn),
     terrain: slotOf(terrain),
     worldRadius: slotOf(worldRadius),
@@ -483,7 +483,11 @@ export const useHexMapStore = defineStore('hexMap', () => {
     terrainOverrides: slotOf(terrainOverrides),
     seats: slotOf(seats),
     characters: slotOf(characters),
-  })
+  }
+  const history = createHistory(slots)
+
+  // The entry the rewind under way goes back to, for the journal to write down.
+  let rewindTarget: string | null = null
 
   /** Every change to the game, oldest first: saved with the map, never sent to players. */
   const journal = shallowRef<readonly JournalEntry[]>([])
@@ -493,9 +497,22 @@ export const useHexMapStore = defineStore('hexMap', () => {
       (next) => {
         journal.value = next
       },
-      () => ({ who: actingFor ?? viewer.value, turn: turn.value }),
+      () => ({ who: actingFor ?? viewer.value, turn: turn.value, rewindTo: rewindTarget }),
     ),
   )
+
+  // Set while a rewind, or the undo or redo of one, hands back a whole earlier
+  // map at once: the world it brings back is not a new one, and wiping the map
+  // for it would throw away what it is bringing back.
+  let restoring = false
+  const restoringMap = <R>(work: () => R): R => {
+    restoring = true
+    try {
+      return work()
+    } finally {
+      restoring = false
+    }
+  }
 
   /**
    * Whoever the map is currently listening to, or nobody at all: a map can be
@@ -1648,6 +1665,41 @@ export const useHexMapStore = defineStore('hexMap', () => {
   const canRewind = computed(() => turn.value > 0)
 
   /**
+   * Earlier entities with today's owners, and with hidden and hostile as they
+   * are now where the owner changed, since handing over sets both.
+   */
+  const keepSeating = (earlier: readonly Entity[]): Entity[] => {
+    const now = new Map(entities.value.map((one) => [one.id, one]))
+    return earlier.map((one) => {
+      const current = now.get(one.id)
+      if (!current || current.owner === one.owner) return one
+      return { ...one, owner: current.owner, hidden: current.hidden, hostile: current.hostile }
+    })
+  }
+
+  /**
+   * Puts the whole map back as it stood just after a journal entry, or before
+   * the first one for null. It is a step of its own: undo takes it back, and
+   * the journal keeps every entry after the one it went back to. The seating
+   * and who owns each entity stay as they are now, as they do for undo, so no
+   * player at the table is unseated by it.
+   */
+  const rewindTo = (target: string | null): void => {
+    if (!may('rewind') || stroking) return
+    const list = journal.value
+    const from = target === null ? 0 : list.findIndex((one) => one.id === target) + 1
+    if ((target !== null && from === 0) || from >= list.length) return
+    const restored = rewound((name) => slots[name]?.get(), list.slice(from))
+    delete restored.seats
+    if (restored.entities) restored.entities = keepSeating(restored.entities as Entity[])
+    rewindTarget = target
+    restoringMap(() => {
+      for (const [name, value] of Object.entries(restored)) slots[name]?.set(value)
+    })
+    if (selectedId.value !== '' && !entityOf(selectedId.value)) selectedId.value = ''
+  }
+
+  /**
    * Wipes the crawl: every record, every order and everybody's place on the map
    * go, and the clock starts again at the first turn of the first day. The
    * world under it is left standing, and so are the events the DM wrote by hand;
@@ -2181,19 +2233,22 @@ export const useHexMapStore = defineStore('hexMap', () => {
   watch(
     [terrain, worldRadius],
     () => {
+      // What the view points at in the old world goes even when a restore
+      // brings the game itself back.
+      selectedHex.value = null
+      roadTail.value = null
+      if (restoring) return
       turn.value = 0
       setFrames([])
       origins.value = new Map()
       queue.value = new Map()
       supplies.value = new Map()
-      selectedHex.value = null
       notes.value = new Map()
       events.value = new Map()
       locations.value = new Map()
       resources.value = []
       fogEdits.value = NO_FOG_EDITS
       roads.value = new Set()
-      roadTail.value = null
       rivers.value = new Set()
       terrainOverrides.value = new Map()
       history.clear()
@@ -2285,6 +2340,7 @@ export const useHexMapStore = defineStore('hexMap', () => {
     goToTurn: history.observe(goToTurn),
     skipPhase: history.observe(skipPhase),
     canRewind,
+    rewindTo: history.track(rewindTo, undefined, 'rewind'),
     journey,
     adventureLog,
     adventureLogFor,
@@ -2421,8 +2477,8 @@ export const useHexMapStore = defineStore('hexMap', () => {
     finishRoad,
     setRoadErase,
     rivers,
-    undo: (): boolean => may('undo') && history.undo(),
-    redo: (): boolean => may('undo') && history.redo(),
+    undo: (): boolean => may('undo') && restoringMap(history.undo),
+    redo: (): boolean => may('undo') && restoringMap(history.redo),
     canUndo: history.canUndo,
     canRedo: history.canRedo,
   }

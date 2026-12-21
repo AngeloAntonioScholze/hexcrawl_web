@@ -302,6 +302,10 @@ const MIGRATIONS: readonly string[] = [
   ALTER TABLE map ADD COLUMN table_id TEXT NOT NULL DEFAULT '';
   UPDATE map SET table_id = lower(hex(randomblob(16)));
   `,
+  // Only a rewind reads it: there NULL is the very start.
+  `
+  ALTER TABLE journal ADD COLUMN rewind_to TEXT;
+  `,
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS.length
