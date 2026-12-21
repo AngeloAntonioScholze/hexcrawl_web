@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { nextTick, onBeforeUnmount, ref } from 'vue'
 import { capture } from '../analytics/analytics'
 import type { FogMode } from '../hex/fogEdits'
 import { BRUSH_LIMITS, BRUSH_TOOLS, DM_TOOLS, useHexMapStore, type DmTool } from '../stores/hexMap'
+import MapHistory from './MapHistory.vue'
 import RoadOptions from './RoadOptions.vue'
 import { TERRAIN_COLORS, TERRAIN_IDS, TERRAIN_LABELS, type TerrainId } from '../terrain/terrain'
 
@@ -21,6 +23,22 @@ const pickTool = (tool: DmTool): void => {
   store.setDmTool(tool)
   if (store.dmTool === tool) capture('tool_used', { tool })
 }
+
+const historyOpen = ref(false)
+const outcome = ref('')
+let clearOutcome: ReturnType<typeof setTimeout> | undefined
+
+const undoKey = (): string => (navigator.platform.includes('Mac') ? 'Cmd+Z' : 'Ctrl+Z')
+
+const onRewound = async (point: string): Promise<void> => {
+  clearTimeout(clearOutcome)
+  outcome.value = ''
+  await nextTick()
+  outcome.value = `Map rewound to ${point}. ${undoKey()} undoes it.`
+  clearOutcome = setTimeout(() => (outcome.value = ''), 5000)
+}
+
+onBeforeUnmount(() => clearTimeout(clearOutcome))
 
 const FOG_MODES: readonly FogMode[] = ['reveal', 'hide']
 
@@ -46,7 +64,21 @@ const SWATCHES = Object.fromEntries(
       >
         {{ TOOL_LABELS[tool] }}
       </button>
+      <template v-if="store.may('rewind')">
+        <span class="divider" aria-hidden="true" />
+        <button
+          type="button"
+          class="history"
+          aria-haspopup="dialog"
+          title="Go back to an earlier point in the map's history"
+          @click="historyOpen = true"
+        >
+          History
+        </button>
+      </template>
     </div>
+    <MapHistory v-if="store.may('rewind')" v-model="historyOpen" @rewound="onRewound" />
+    <span class="sr-only" role="status">{{ outcome }}</span>
 
     <label v-if="BRUSH_TOOLS.has(store.dmTool)" class="brush">
       <span>brush</span>
@@ -143,6 +175,18 @@ button {
 
 button:hover {
   border-color: #7aa2c8;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent, #7aa2c8);
+  outline-offset: 1px;
+}
+
+.divider {
+  align-self: stretch;
+  margin-inline: 2px;
+  width: 1px;
+  background: var(--line);
 }
 
 button.here {

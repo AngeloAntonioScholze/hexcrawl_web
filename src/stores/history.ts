@@ -21,7 +21,7 @@ interface Entry {
   at: number
 }
 
-export type StepCause = 'action' | 'undo' | 'redo'
+export type StepCause = 'action' | 'undo' | 'redo' | 'rewind'
 
 /** What one committed step changed, slot by slot, as a listener is told it. */
 export interface Step {
@@ -50,11 +50,13 @@ export interface HistoryOptions {
 export interface History {
   /**
    * Wraps an action so that whatever it changes in the slots can be taken back.
-   * An action that changes nothing leaves no step behind.
+   * An action that changes nothing leaves no step behind. `cause` is what the
+   * listeners are told the step was.
    */
   track<A extends unknown[], R>(
     action: (...args: A) => R,
     mergeKey?: (...args: A) => string,
+    cause?: StepCause,
   ): (...args: A) => R
   /**
    * Wraps an action that cannot be taken back, so that what it changes is
@@ -133,23 +135,28 @@ export function createHistory(
     for (const listener of listeners) listener(step)
   }
 
-  const push = (before: unknown[], after: unknown[], key: string | null): void => {
+  const push = (
+    before: unknown[],
+    after: unknown[],
+    key: string | null,
+    cause: StepCause = 'action',
+  ): void => {
     const at = now()
     const last = past.value[past.value.length - 1]
     observed = null
     if (!sealed && key !== null && last?.key === key && at - last.at <= mergeMs) {
       past.value = [...past.value.slice(0, -1), { before: last.before, after, key, at }]
-      emit(last.before, after, key, 'action', true)
+      emit(last.before, after, key, cause, true)
     } else {
       past.value = [...past.value, { before, after, key, at }].slice(-limit)
-      emit(before, after, key, 'action', false)
+      emit(before, after, key, cause, false)
     }
     future.value = []
     sealed = false
   }
 
   const track: History['track'] =
-    (action, mergeKey) =>
+    (action, mergeKey, cause) =>
     (...args) => {
       // An action called from inside another is part of the outer step.
       if (depth > 0) return action(...args)
@@ -159,7 +166,7 @@ export function createHistory(
       const result = action(...args)
       depth -= 1
       const after = capture()
-      if (changed(before, after)) push(before, after, mergeKey?.(...args) ?? null)
+      if (changed(before, after)) push(before, after, mergeKey?.(...args) ?? null, cause)
       return result
     }
 
