@@ -829,9 +829,7 @@ describe('what a visible DM-owned entity gives away', () => {
     const map = revealing(withNpcs(), 'guard')
     map.fogEdits = [{ hex: '2,0', revealed: false }]
     map.states = map.states.map((one) =>
-      one.entityId === 'guard'
-        ? { ...one, pending: ['3,0', '2,0'], waypoints: ['3,0'] }
-        : one,
+      one.entityId === 'guard' ? { ...one, pending: ['3,0', '2,0'], waypoints: ['3,0'] } : one,
     )
     map.queue = map.queue.map((one) =>
       one.entityId === 'guard'
