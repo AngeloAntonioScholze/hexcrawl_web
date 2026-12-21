@@ -427,16 +427,26 @@ function project(
     hex === null || !clipped.has(id) || known.has(hex)
   const routeHidden = new Set(shown.filter((one) => !playersSeeRoutesOf(one)).map((one) => one.id))
 
+  // A route is cut at the first hex the players do not know: keeping hexes past
+  // a gap would draw a segment across ground they cannot see.
+  const knownPrefix = (id: string, route: readonly HexKey[], waypoints: readonly HexKey[]) => {
+    if (!clipped.has(id)) return { route: [...route], waypoints: [...waypoints] }
+    const end = route.findIndex((hex) => !mayKnow(id, hex))
+    const kept = route.slice(0, end === -1 ? undefined : end)
+    const inside = new Set(kept)
+    return { route: kept, waypoints: waypoints.filter((hex) => inside.has(hex)) }
+  }
+
   const states = shown.map((entity): PlayerState => {
     const state = record.stateAt(entity.id, turn)
     const routed = !routeHidden.has(entity.id)
-    const theyKnow = (hex: HexKey): boolean => mayKnow(entity.id, hex)
+    const cut = knownPrefix(entity.id, state.pending, state.waypoints)
     return {
       entityId: entity.id,
       at: state.at && mayKnow(entity.id, state.at) ? state.at : null,
       carry: state.carry,
-      pending: routed ? state.pending.filter(theyKnow) : [],
-      waypoints: routed ? state.waypoints.filter(theyKnow) : [],
+      pending: routed ? cut.route : [],
+      waypoints: routed ? cut.waypoints : [],
       // Riding something the players cannot see would name it.
       riding: state.riding && shownIds.has(state.riding) ? state.riding : null,
     }
@@ -471,16 +481,11 @@ function project(
     queue: snapshot.queue
       .filter((row) => isShown(row) && !routeHidden.has(row.entityId))
       .map(({ entityId, action }) => {
-        const theyKnow = (hex: HexKey): boolean => mayKnow(entityId, hex)
         return {
           entityId,
           action:
             action.kind === 'move'
-              ? {
-                  kind: 'move',
-                  route: action.route.filter(theyKnow),
-                  waypoints: action.waypoints.filter(theyKnow),
-                }
+              ? { kind: 'move', ...knownPrefix(entityId, action.route, action.waypoints) }
               : { kind: action.kind },
         }
       }),

@@ -730,6 +730,13 @@ describe('what a visible DM-owned entity gives away', () => {
       pending: ['2,0'],
       waypoints: ['2,0'],
     })
+
+    map.states = map.states.map((one) =>
+      one.entityId === 'party' ? { ...one, pending: ['2,0'], waypoints: ['2,0', '9,9'] } : one,
+    )
+    const own = project(map).states.find((one) => one.entityId === 'party')
+    expect(own?.waypoints).toEqual(['2,0', '9,9'])
+    expect(own?.waypoints).not.toBe(map.states.find((one) => one.entityId === 'party')?.waypoints)
   })
 
   const revealing = (map: MapSnapshot, id: string): MapSnapshot => ({
@@ -786,6 +793,35 @@ describe('what a visible DM-owned entity gives away', () => {
       kind: 'move',
       route: ['3,0'],
       waypoints: [],
+    })
+  })
+
+  it('cuts a revealed route at the first unknown hex, not hex by hex', () => {
+    const map = revealing(withNpcs(), 'guard')
+    map.fogEdits = [{ hex: '3,1', revealed: false }]
+    map.states = map.states.map((one) =>
+      one.entityId === 'guard'
+        ? { ...one, pending: ['3,0', '3,1', '2,0'], waypoints: ['3,0', '2,0'] }
+        : one,
+    )
+    map.queue = map.queue.map((one) =>
+      one.entityId === 'guard'
+        ? {
+            entityId: 'guard',
+            action: { kind: 'move', route: ['3,0', '3,1', '2,0'], waypoints: ['3,0', '2,0'] },
+          }
+        : one,
+    )
+    const view = project(map)
+    expect(view.explored).toContain('2,0')
+    expect(view.states.find((one) => one.entityId === 'guard')).toMatchObject({
+      pending: ['3,0'],
+      waypoints: ['3,0'],
+    })
+    expect(view.queue.find((one) => one.entityId === 'guard')?.action).toEqual({
+      kind: 'move',
+      route: ['3,0'],
+      waypoints: ['3,0'],
     })
   })
 
