@@ -598,3 +598,35 @@ describe('MapView: no entity ever shows in the dock as well as its column', () =
     expectDockClear(view, 'Saltwind')
   })
 })
+
+const accessibleName = (el: Element): string => {
+  const label = el.getAttribute('aria-label')
+  if (label) return label.trim()
+  const ids = el.getAttribute('aria-labelledby')?.split(' ') ?? []
+  if (ids.length > 0)
+    return ids
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ')
+      .trim()
+  return el.closest('label')?.textContent?.trim() ?? ''
+}
+
+describe('MapView world panel accessible names', () => {
+  it('names every input and select in the world panel', () => {
+    const { view } = mountAt(1600)
+    const controls = view.findAll('#panel-world input:not([hidden]), #panel-world select')
+    const names = controls.map((control) => accessibleName(control.element))
+    expect(names).not.toContain('')
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'map style',
+        'landmass size',
+        'sea level',
+        'relief',
+        'resource spacing',
+        'zoom-out limit',
+        'debug mode',
+      ]),
+    )
+  })
+})
