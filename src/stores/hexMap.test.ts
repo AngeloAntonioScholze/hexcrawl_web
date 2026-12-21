@@ -1235,6 +1235,50 @@ describe("the DM's say over an entity", () => {
     expect(of(fresh, id).hostile).toBe(true)
   })
 
+  it("reveals a DM npc's route, keeps it with the map, and undoes it", () => {
+    const store = setup()
+    const { id } = store.addEntity('the spy', 'npc', 'dm')!
+    expect(of(store, id).revealRoute).toBe(false)
+
+    store.setEntityRevealRoute(id, true)
+    expect(of(store, id).revealRoute).toBe(true)
+    const saved = store.snapshot
+
+    store.undo()
+    expect(of(store, id).revealRoute).toBe(false)
+
+    setActivePinia(createPinia())
+    const fresh = setup()
+    fresh.restore(saved)
+    expect(of(fresh, id).revealRoute).toBe(true)
+  })
+
+  it('reveals the route of no entity but a DM npc', () => {
+    const store = setup()
+    const party = store.selectedId
+    const caravan = store.addEntity('the smugglers', 'caravan', 'dm')!.id
+    const before = JSON.stringify(store.entities)
+
+    store.setEntityRevealRoute(party, true)
+    store.setEntityRevealRoute(caravan, true)
+    store.setEntityRevealRoute('nobody', true)
+
+    expect(JSON.stringify(store.entities)).toBe(before)
+    store.undo()
+    expect(store.entities.some((one) => one.id === caravan)).toBe(false)
+  })
+
+  it('keeps a revealed route through a hand-over and back', () => {
+    const store = setup()
+    const { id } = store.addEntity('the spy', 'npc', 'dm')!
+    store.setEntityRevealRoute(id, true)
+
+    store.setEntityOwner(id, 'player')
+    store.setEntityOwner(id, 'dm')
+
+    expect(of(store, id)).toMatchObject({ owner: 'dm', revealRoute: true })
+  })
+
   it('hides and shows a DM entity, and undoes it', () => {
     const store = setup()
     const spy = store.addEntity('the spy', 'npc', 'dm')!
@@ -3680,6 +3724,11 @@ describe("the store's permissions", () => {
       ['setDarkvision', (s, t) => s.setDarkvision(t.party, true)],
       ['setEntityHidden', (s, t) => s.setEntityHidden(t.lookout, false)],
       ['setEntityHostile', (s, t) => s.setEntityHostile(t.lookout, true)],
+      [
+        'setEntityRevealRoute',
+        (s) => s.setEntityRevealRoute(s.entities.find((one) => one.kind === 'npc')!.id, true),
+        (s) => s.addEntity('the spy', 'npc', 'dm'),
+      ],
       ['setPortrait', (s, t) => s.setPortrait(t.wagon, 'wagon')],
       ['setPortrait (party)', (s, t) => s.setPortrait(t.party, 'knight')],
       ['setPlayerReachCapped', (s) => s.setPlayerReachCapped(false)],

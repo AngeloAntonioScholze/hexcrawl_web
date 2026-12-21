@@ -612,6 +612,11 @@ describe('every in-scope action writes exactly one entry', () => {
       (c) => ({ target: 'entities', key: c.npc, field: 'hostile', old: false, new: true }),
     ],
     [
+      'setEntityRevealRoute',
+      (s, c) => s.setEntityRevealRoute(c.npc, true),
+      (c) => ({ target: 'entities', key: c.npc, field: 'revealRoute', old: false, new: true }),
+    ],
+    [
       'setPace',
       (s, c) => s.setPace(c.npc, 2),
       (c) => ({ target: 'entities', key: c.npc, field: 'pacePerTurn', new: 2 }),

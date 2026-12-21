@@ -292,11 +292,15 @@ function seenBetween(
 }
 
 /**
- * Whether players may read an entity's queued, pending and waypoint routes.
- * Only their own entities' for now. If DM-owned routes are ever sent, their
- * hexes must also pass mayKnow.
+ * Whether players may read an entity's queued, pending and waypoint routes:
+ * their own entities', and a DM npc's the DM reveals. A DM npc's route hexes
+ * still each pass mayKnow.
  */
-const playersSeeRoutesOf = (entity: Entity): boolean => entity.owner === 'player'
+const playersSeeRoutesOf = (entity: Entity): boolean =>
+  entity.owner === 'player' || (entity.kind === 'npc' && entity.revealRoute)
+
+/** Which routes the DM reveals is the DM's to know: players get every flag off. */
+const asPlayersSeeIt = (one: Entity): Entity => ({ ...one, revealRoute: false })
 
 const tileOf = (field: TerrainField, hex: HexKey): PlayerTile[] => {
   const tile = field.at(parseKey(hex))
@@ -423,15 +427,28 @@ function project(
     hex === null || !clipped.has(id) || known.has(hex)
   const routeHidden = new Set(shown.filter((one) => !playersSeeRoutesOf(one)).map((one) => one.id))
 
+  // A route is cut at the first hex the players do not know: keeping hexes past
+  // a gap would draw a segment across ground they cannot see.
+  const knownPrefix = (id: string, route: readonly HexKey[], waypoints: readonly HexKey[]) => {
+    if (!clipped.has(id)) return { route: [...route], waypoints: [...waypoints] }
+    // Where the walker stands is hidden: a route starting there would give it away.
+    if (!mayKnow(id, record.stateAt(id, turn).at)) return { route: [], waypoints: [] }
+    const end = route.findIndex((hex) => !mayKnow(id, hex))
+    const kept = route.slice(0, end === -1 ? undefined : end)
+    const inside = new Set(kept)
+    return { route: kept, waypoints: waypoints.filter((hex) => inside.has(hex)) }
+  }
+
   const states = shown.map((entity): PlayerState => {
     const state = record.stateAt(entity.id, turn)
     const routed = !routeHidden.has(entity.id)
+    const cut = knownPrefix(entity.id, state.pending, state.waypoints)
     return {
       entityId: entity.id,
       at: state.at && mayKnow(entity.id, state.at) ? state.at : null,
       carry: state.carry,
-      pending: routed ? [...state.pending] : [],
-      waypoints: routed ? [...state.waypoints] : [],
+      pending: routed ? cut.route : [],
+      waypoints: routed ? cut.waypoints : [],
       // Riding something the players cannot see would name it.
       riding: state.riding && shownIds.has(state.riding) ? state.riding : null,
     }
@@ -446,7 +463,7 @@ function project(
     explored,
     visible: sorted(withoutHidden(inSight, edits.hidden)),
     tiles,
-    entities: shown.map((one) => ({ ...one })),
+    entities: shown.map(asPlayersSeeIt),
     states,
     origins: snapshot.origins
       .filter((one) => isShown(one) && mayKnow(one.entityId, one.hex))
@@ -465,13 +482,15 @@ function project(
       })),
     queue: snapshot.queue
       .filter((row) => isShown(row) && !routeHidden.has(row.entityId))
-      .map(({ entityId, action }) => ({
-        entityId,
-        action:
-          action.kind === 'move'
-            ? { kind: 'move', route: [...action.route], waypoints: [...action.waypoints] }
-            : { kind: action.kind },
-      })),
+      .map(({ entityId, action }) => {
+        return {
+          entityId,
+          action:
+            action.kind === 'move'
+              ? { kind: 'move', ...knownPrefix(entityId, action.route, action.waypoints) }
+              : { kind: action.kind },
+        }
+      }),
     supplies: shown
       .filter((one) => carriesSupplies(one.kind))
       .map((one) => ({ entityId: one.id, ...suppliesAt(ledger, one.id, turn) })),

@@ -55,6 +55,20 @@ const onHidden = (event: Event): void =>
 
 const onHostile = (event: Event): void =>
   store.setEntityHostile(props.entity.id, (event.target as HTMLInputElement).checked)
+
+// A player's npc already shows its route, so the box states what players get.
+const routeShown = computed(() => props.entity.owner === 'player' || props.entity.revealRoute)
+
+const routeHint = computed((): string => {
+  if (props.entity.owner === 'player') return 'players always see their own routes'
+  if (props.entity.hidden) return "it's hidden, so players see nothing of it yet"
+  return props.entity.revealRoute
+    ? "players see where it's heading"
+    : "only you see where it's heading"
+})
+
+const onRoute = (event: Event): void =>
+  store.setEntityRevealRoute(props.entity.id, (event.target as HTMLInputElement).checked)
 </script>
 
 <template>
@@ -109,6 +123,21 @@ const onHostile = (event: Event): void =>
           : 'players see it as a foe'
       }}
     </p>
+
+    <template v-if="entity.kind === 'npc'">
+      <label class="row" :class="{ off: entity.owner === 'player' }">
+        <span>reveal route</span>
+        <input
+          type="checkbox"
+          :checked="routeShown"
+          :disabled="entity.owner === 'player'"
+          aria-label="players see its route"
+          :aria-describedby="`dm-${entity.id}-route-hint`"
+          @change="onRoute"
+        />
+      </label>
+      <p :id="`dm-${entity.id}-route-hint`" class="hint">{{ routeHint }}</p>
+    </template>
 
     <PopupDialog v-model="confirming" :title="`take ${entity.name} from ${player}?`">
       <p class="body">

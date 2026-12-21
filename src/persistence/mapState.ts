@@ -188,7 +188,7 @@ export function saveSnapshot(
 
     db.exec('DELETE FROM entity')
     const entity = db.prepare(
-      'INSERT INTO entity (id, ord, name, kind, owner, color, pace, sight, hidden, darkvision, portrait, hostile) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO entity (id, ord, name, kind, owner, color, pace, sight, hidden, darkvision, portrait, hostile, reveal_route) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
     )
     try {
       snapshot.entities.forEach((one, index) => {
@@ -206,6 +206,7 @@ export function saveSnapshot(
             flag(one.darkvision),
             one.portrait ?? null,
             flag(one.hostile),
+            flag(one.revealRoute),
           ])
           .stepReset()
       })
@@ -569,6 +570,7 @@ export function loadSnapshot(db: Database): MapSnapshot | null {
     hidden: Number(one.hidden) === 1,
     darkvision: Number(one.darkvision) === 1,
     hostile: Number(one.hostile) === 1,
+    revealRoute: Number(one.reveal_route) === 1,
     ...(typeof one.portrait === 'string' ? { portrait: one.portrait } : {}),
   }))
 

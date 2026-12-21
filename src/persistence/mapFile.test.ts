@@ -32,6 +32,7 @@ const snapshot = (): MapSnapshot => ({
       darkvision: false,
       hidden: false,
       hostile: false,
+      revealRoute: false,
     },
     {
       id: 'ship-1',
@@ -44,6 +45,7 @@ const snapshot = (): MapSnapshot => ({
       darkvision: true,
       hidden: true,
       hostile: true,
+      revealRoute: true,
     },
     {
       id: 'caravan-1',
@@ -56,6 +58,7 @@ const snapshot = (): MapSnapshot => ({
       darkvision: false,
       hidden: false,
       hostile: false,
+      revealRoute: false,
       portrait: 'forest-track',
     },
   ],
@@ -280,6 +283,7 @@ describe('parseMapFile', () => {
     ['a darkvision that is not a flag', (map) => (map.entities[0].darkvision = 1), 'entities'],
     ['a portrait that is not a name', (map) => (map.entities[2].portrait = 7), 'entities'],
     ['a hostile that is not a flag', (map) => (map.entities[1].hostile = 'yes'), 'entities'],
+    ['a revealRoute that is not a flag', (map) => (map.entities[1].revealRoute = 1), 'entities'],
     ['a list that is not a list', (map) => (map.notes = {}), 'notes'],
     ['a malformed hex key', (map) => (map.origins[0].hex = 'north'), 'origins'],
     ['a bad hex inside a path', (map) => map.record[0].entered.push('1;0'), 'record'],
@@ -475,6 +479,20 @@ describe('parseMapFile', () => {
   it("opens an entity from before hostility as nobody's foe", () => {
     const result = parseMapFile(tampered((file) => delete file.map.entities[1].hostile))
     expect(result.ok && result.snapshot.entities[1].hostile).toBe(false)
+  })
+
+  it('opens an entity from before route reveals with its route kept to the DM', () => {
+    const result = parseMapFile(tampered((file) => delete file.map.entities[1].revealRoute))
+    expect(result.ok && result.snapshot.entities[1].revealRoute).toBe(false)
+  })
+
+  it('keeps a revealed route through the file', () => {
+    const result = parseMapFile(serialiseMap(snapshot()))
+    expect(result.ok && result.snapshot.entities.map((one) => one.revealRoute)).toEqual([
+      false,
+      true,
+      false,
+    ])
   })
 
   it('opens a file from before portraits, its caravans going without one', () => {

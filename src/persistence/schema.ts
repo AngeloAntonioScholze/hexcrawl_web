@@ -302,6 +302,9 @@ const MIGRATIONS: readonly string[] = [
   ALTER TABLE map ADD COLUMN table_id TEXT NOT NULL DEFAULT '';
   UPDATE map SET table_id = lower(hex(randomblob(16)));
   `,
+  `
+  ALTER TABLE entity ADD COLUMN reveal_route INTEGER NOT NULL DEFAULT 0;
+  `,
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS.length
